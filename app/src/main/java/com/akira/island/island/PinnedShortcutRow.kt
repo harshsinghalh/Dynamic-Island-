@@ -7,17 +7,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.akira.island.core.Controls
 import com.akira.island.core.IslandBus
 import com.akira.island.data.ContactShortcut
@@ -55,17 +59,26 @@ internal fun ShortcutRow(apps: List<String>, contacts: List<ContactShortcut>, on
         .testTag("shortcut-row"), horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically) {
         @Composable fun target(id: String, label: String, action: () -> Unit, avatar: @Composable () -> Unit) {
-            Box(Modifier.size(44.dp).clip(CircleShape).testTag(id).semantics { contentDescription = label }
-                .clickable(role = Role.Button) { if (!preview) IslandBus.lastTouch = SystemClock.elapsedRealtime(); action() },
-                contentAlignment = Alignment.Center) { avatar() }
+            Column(Modifier.widthIn(min = 58.dp, max = 76.dp).heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(12.dp)).testTag(id).semantics { contentDescription = label }
+                .clickable(role = Role.Button) {
+                    if (!preview) IslandBus.lastTouch = SystemClock.elapsedRealtime()
+                    action()
+                }.padding(horizontal = 4.dp, vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Box(Modifier.size(34.dp), contentAlignment = Alignment.Center) { avatar() }
+                Text(label, Modifier.clearAndSetSemantics { }, color = Color.LightGray,
+                    fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
         }
         packages.forEach { pkg -> key("app:$pkg") {
             val app = rememberAppShortcut(pkg)
-            target("app:$pkg", app.label, { onApp(pkg) }) { ShortcutAvatar(app.icon, null, Modifier.size(36.dp)) }
+            target("app:$pkg", app.label, { onApp(pkg) }) { ShortcutAvatar(app.icon, null, Modifier.size(30.dp)) }
         } }
         people.forEach { contact -> key("contact:${contact.uri}") {
             target("contact:${contact.uri}", contact.name, { onContact(contact) }) {
-                ShortcutAvatar(null, contact.name, Modifier.size(36.dp))
+                ShortcutAvatar(null, contact.name, Modifier.size(30.dp))
             }
         } }
     }

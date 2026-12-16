@@ -54,13 +54,18 @@ fun ExtrasScreen(onBack: () -> Unit) {
         if (s.briefEnabled) {
             GroupItem(Pos.Single, Icons.Rounded.Schedule, tr("Стиль часов", "Clock style"), s.briefClockStyle.title,
                 color = Tile.Purple, onClick = { clockStyle = true })
-            SettingsHint(tr("Сводка использует включённый шагомер и погоду выбранного города. Ярлыки и управление остаются ниже. Шаги, погода и ярлыки скрыты до разблокировки.",
-                "Brief uses your enabled step counter and selected city's weather. Shortcuts and controls stay below. Steps, weather and shortcuts are hidden until unlocked."))
+            SettingsHint(tr("Сводка использует включённый шагомер и погоду выбранного города. Ярлыки находятся в сводке, настройки громкости и яркости — в разделе управления. Шаги, погода и ярлыки скрыты до разблокировки.",
+                "Brief uses your enabled step counter and selected city's weather. Shortcuts appear in Brief. Volume and brightness are in Controls. Steps, weather and shortcuts are hidden until unlocked."))
         }
         GroupToggle(Pos.Single, Icons.Rounded.Tune, tr("Элементы управления", "Controls"),
             tr("Громкость, яркость и журнал звонков в раскрытом пустом острове", "Volume, brightness and call history in the expanded idle island"), s.controls, color = Tile.Indigo) {
             ExtrasRepo.update { copy(controls = it) }
         }
+        GroupItem(Pos.Single, Icons.Rounded.KeyboardVoice, tr("Демо анимаций", "Animation demo"),
+            tr("Голосовые волны и кнопка отправки с имитацией аудио", "Voice wave and send control with simulated audio"),
+            color = Tile.Gray, onClick = {
+                context.startActivity(android.content.Intent(context, com.akira.island.voice.VoiceDemoActivity::class.java))
+            })
         if (!s.briefEnabled) GroupToggle(Pos.Single, Icons.Rounded.Schedule, tr("Аналоговые часы", "Analog clock"),
             tr("Циферблат в раскрытом пустом острове", "Clock face in the expanded idle island"), s.analogClock, color = Tile.Purple) { ExtrasRepo.update { copy(analogClock = it) } }
         GroupToggle(Pos.Single, Icons.Rounded.DirectionsWalk, tr("Шагомер", "Step counter"),

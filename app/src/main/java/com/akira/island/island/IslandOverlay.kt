@@ -142,6 +142,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sqrt
+import com.akira.island.service.IslandBackdropBlur
+import com.akira.island.service.rememberBackdropAvailability
 
 /** Пример активности для подбора ширины: стрелка направо и «300 м». */
 private val WidthDemo = com.akira.island.core.LiveInfo(
@@ -418,6 +420,10 @@ fun IslandOverlay(
         if (!showExpanded || limit <= 0) return@LaunchedEffect
         val opened = SystemClock.elapsedRealtime()
         while (true) {
+            if (com.akira.island.voice.VoiceSession.state.value.capturing) {
+                delay(250)
+                continue
+            }
             val idle = SystemClock.elapsedRealtime() - maxOf(opened, IslandBus.lastTouch)
             if (idle >= limit) break
             delay(limit - idle)
@@ -704,6 +710,11 @@ internal fun IslandBody(
     }
     val realDetail by IslandBus.messageDetail.collectAsState()
     val detail = realDetail && !preview
+    val useReadableFallback = if (s.usesBackdropBlur && !preview && onBackdropShape != null) {
+        val blurAvailable = rememberBackdropAvailability()
+        val rejected by IslandBackdropBlur.windowRejected.collectAsState()
+        !blurAvailable || rejected || s.reduceEffects || s.glassBlurStrength == 0
+    } else false
     val large = s.usesCardSurface(expanded, (primary as? Act.NoticeA)?.n?.style, detail)
     val radius = if (large) s.expandedCornerRadius else s.cornerRadius
     val cornerTarget = if (radius >= 0) radius.dp else cornerDefault
@@ -861,7 +872,8 @@ internal fun IslandBody(
                 if (calibrating) Modifier.clip(shape).background(CalibrationRed).border(2.dp, Color.White, shape)
                 else Modifier.islandSurface(s, large, shape, accent,
                     tilt = { previewTilt ?: tilt.value }, sheen = { sheen.value },
-                    artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight, rotation = cardRotation),
+                    artworkBackdrop = playerBackdrop, touchHighlight = playerHighlight, rotation = cardRotation,
+                    readableFallback = useReadableFallback),
             )
             .then(
                 if (egg && !calibrating) {

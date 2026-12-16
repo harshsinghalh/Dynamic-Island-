@@ -358,6 +358,7 @@ data class IslandSettings(
     /** Слабая упругость: с сильной остров, как писали в комментариях, слишком «прыгает» */
     val elasticity: Elasticity = Elasticity.LOW,
     val reduceEffects: Boolean = false,
+    val voicePalette: String = "RAINBOW",
     val haptics: Boolean = true,
 
     // Эффекты — каждый можно выключить отдельно; «Уменьшить эффекты» выключает их все
@@ -639,7 +640,10 @@ object SettingsRepo {
         prefs = p
         featureDiscovery.load(p)
         hadSavedSettings = p.contains(KEY)
-        if (!hadSavedSettings) p.edit().putBoolean(SETUP_PENDING, true).apply()
+        if (!hadSavedSettings) {
+            _state.value = IslandSettings(liquidGlass = true, glassOpacity = 91)
+            p.edit().putBoolean(SETUP_PENDING, true).apply()
+        }
         p.getString(KEY, null)?.let { raw ->
             runCatching { json.decodeIslandSettings(raw) }.onSuccess { _state.value = it }
         }

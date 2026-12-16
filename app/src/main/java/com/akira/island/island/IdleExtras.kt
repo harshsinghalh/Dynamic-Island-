@@ -4,7 +4,16 @@ import android.content.Intent
 import android.media.AudioManager
 import android.net.Uri
 import android.provider.Settings
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Air
@@ -12,13 +21,21 @@ import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Thunderstorm
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Slider
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akira.island.core.Controls
@@ -27,57 +44,119 @@ import com.akira.island.core.Tints
 import com.akira.island.core.tr
 import com.akira.island.data.ExtrasRepo
 import com.akira.island.data.IslandSettings
+import com.akira.island.service.StepRepo
 import com.akira.island.service.WeatherInfo
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 @Composable
-fun IdleExtras(s: IslandSettings) {
-    val context = LocalContext.current
+internal fun IdleStandaloneInfo() {
     val extras by ExtrasRepo.state.collectAsState()
     val locked by IslandBus.locked.collectAsState()
-    val steps by com.akira.island.service.StepRepo.count.collectAsState()
-    val standaloneInfo = !extras.briefEnabled && (extras.steps || extras.analogClock)
-    if (!extras.controls && !standaloneInfo) return
-    fun open(intent: Intent) {
-        Controls.collapse()
-        runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    val steps by StepRepo.count.collectAsState()
+    if (extras.briefEnabled) return
+    if (extras.analogClock) AnalogClock(rememberWallNow(1000), Modifier.fillMaxWidth().height(84.dp))
+    if (extras.steps && !locked) {
+        Text(tr("Шаги сегодня", "Steps today") + ": " + (steps?.toString() ?: "…"),
+            color = Color.LightGray, fontSize = 14.sp)
     }
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
-        if (extras.analogClock && !extras.briefEnabled) AnalogClock(rememberWallNow(1000), Modifier.fillMaxWidth().height(110.dp))
-        if (extras.steps && !locked && !extras.briefEnabled) Text(tr("Шаги сегодня", "Steps today") + ": " + (steps?.toString() ?: "…"), color = Color.White, fontSize = 14.sp)
-        if (extras.controls && !locked) {
-            val audio = remember { context.getSystemService(AudioManager::class.java) }
-            val maximum = audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC)?.coerceAtLeast(1) ?: 1
-            var volume by remember { mutableFloatStateOf((audio?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0).toFloat()) }
-            var changingVolume by remember { mutableStateOf(false) }
-            LaunchedEffect(audio) {
-                while (true) {
-                    if (!changingVolume) volume = runCatching { audio?.getStreamVolume(AudioManager.STREAM_MUSIC)?.toFloat() ?: volume }.getOrDefault(volume)
-                    kotlinx.coroutines.delay(1000)
-                }
-            }
-            Text(tr("Громкость мультимедиа", "Media volume"), color = Color.White, fontSize = 13.sp)
-            Slider(volume.coerceIn(0f, maximum.toFloat()), onValueChange = { v ->
-                changingVolume = true
-                if (runCatching { audio?.setStreamVolume(AudioManager.STREAM_MUSIC, v.toInt(), 0) }.isSuccess) volume = v
-            }, onValueChangeFinished = { changingVolume = false }, valueRange = 0f..maximum.toFloat())
-            var brightness by remember { mutableFloatStateOf(runCatching { Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS) }.getOrDefault(128).toFloat()) }
-            if (Settings.System.canWrite(context)) {
-                Text(tr("Яркость экрана", "Screen brightness"), color = Color.White, fontSize = 13.sp)
-                Slider(brightness.coerceIn(1f, 255f), onValueChange = { v ->
-                    val ok = runCatching {
-                        Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
-                        Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, v.toInt())
-                    }.getOrDefault(false)
-                    if (ok) brightness = v
-                }, valueRange = 1f..255f)
-            } else TextButton(onClick = { open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))) }) {
-                Text(tr("Разрешить управление яркостью", "Allow brightness controls"))
-            }
-            Row {
-                TextButton(onClick = { open(Intent(Intent.ACTION_VIEW, android.provider.CallLog.Calls.CONTENT_URI)) }) { Text(tr("Журнал звонков", "Call history")) }
-                TextButton(onClick = { open(Intent(context, com.akira.island.ui.MainActivity::class.java)) }) { Text(tr("Настройки", "Settings")) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun IdleControls(s: IslandSettings) {
+    val context = LocalContext.current
+    val preview = LocalIslandPreview.current
+    val audio = remember(context) { context.getSystemService(AudioManager::class.java) }
+    val maximum = remember(audio) {
+        runCatching { audio?.getStreamMaxVolume(AudioManager.STREAM_MUSIC) ?: 0 }.getOrDefault(0)
+    }
+    val canWrite = Settings.System.canWrite(context)
+    var volume by remember(audio) { mutableIntStateOf(0) }
+    var brightness by remember(context) { mutableIntStateOf(1) }
+
+    LaunchedEffect(audio, canWrite) {
+        while (true) {
+            volume = runCatching { audio?.getStreamVolume(AudioManager.STREAM_MUSIC) ?: 0 }.getOrDefault(volume)
+            if (canWrite) brightness = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, brightness)
+            delay(750)
+        }
+    }
+
+    fun open(intent: Intent) {
+        if (preview) return
+        if (runCatching { context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) {
+            Controls.collapse()
+        }
+    }
+
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (maximum > 0) ControlSlider(
+            label = tr("Громкость мультимедиа", "Media volume"),
+            value = volume.coerceIn(0, maximum), range = 0..maximum, reduced = s.reduceEffects, enabled = !preview,
+        ) { value ->
+            if (value != volume && runCatching { audio?.setStreamVolume(AudioManager.STREAM_MUSIC, value, 0) }.isSuccess) {
+                volume = value
             }
         }
+        if (canWrite) ControlSlider(
+            label = tr("Яркость экрана", "Screen brightness"),
+            value = brightness.coerceIn(1, 255), range = 1..255, reduced = s.reduceEffects, enabled = !preview,
+        ) { value ->
+            if (value != brightness && runCatching {
+                    Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS_MODE,
+                        Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL) &&
+                        Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_BRIGHTNESS, value)
+                }.getOrDefault(false)) brightness = value
+        } else TextButton(onClick = { open(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))) }) {
+            Text(tr("Разрешить управление яркостью", "Allow brightness controls"), color = Color.White)
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TextButton(onClick = { open(Intent(Intent.ACTION_VIEW, android.provider.CallLog.Calls.CONTENT_URI)) }) {
+                Text(tr("Журнал звонков", "Call history"), color = Color.LightGray)
+            }
+            TextButton(onClick = { open(Intent(context, com.akira.island.ui.MainActivity::class.java)) }) {
+                Text(tr("Настройки", "Settings"), color = Color.LightGray)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ControlSlider(label: String, value: Int, range: IntRange, reduced: Boolean, enabled: Boolean,
+    onChange: (Int) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val dragging by interaction.collectIsDraggedAsState()
+    val pressing by interaction.collectIsPressedAsState()
+    val thumb by animateDpAsState(if (enabled && (dragging || pressing) && !reduced) 16.dp else 12.dp,
+        if (reduced) snap() else spring(dampingRatio = .72f, stiffness = 650f), label = "Control thumb")
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val fraction = (value - range.first).toFloat() / (range.last - range.first)
+    Column {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, Modifier.weight(1f), color = Color.White, fontSize = 14.sp)
+            Text("${(fraction * 100).roundToInt()}%", color = Color.LightGray, fontSize = 12.sp, style = Digits)
+        }
+        Slider(value = value.toFloat(), onValueChange = { onChange(it.roundToInt()) }, enabled = enabled,
+            valueRange = range.first.toFloat()..range.last.toFloat(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics { contentDescription = label },
+            interactionSource = interaction,
+            thumb = {
+                Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(thumb).background(Color(0xFFE8ECF4), CircleShape))
+                }
+            },
+            track = {
+                Canvas(Modifier.fillMaxWidth().height(8.dp)) {
+                    val start = Offset(if (rtl) size.width else 0f, center.y)
+                    val end = Offset(if (rtl) 0f else size.width, center.y)
+                    val active = Offset(start.x + (end.x - start.x) * fraction, center.y)
+                    drawLine(Color.White.copy(alpha = .16f), start, end, 4.dp.toPx(), StrokeCap.Round)
+                    if (fraction > 0f) drawLine(Color(0xFFC6D2E7), start, active, 4.dp.toPx(), StrokeCap.Round)
+                }
+            })
     }
 }
 

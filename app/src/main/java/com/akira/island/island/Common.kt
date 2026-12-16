@@ -393,13 +393,16 @@ fun RoundButton(
     iconScale: Float = 0.52f,
     iconRotation: Float = 0f,
     label: String? = null,
+    reduced: Boolean = false,
     onClick: () -> Unit,
 ) {
     val haptic = rememberHaptic()
     // Кнопка чуть проседает под пальцем, как на iPhone
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed) 0.88f else 1f, spring(dampingRatio = 0.5f, stiffness = 600f), label = "press")
+    val scale by animateFloatAsState(if (pressed && !reduced) 0.88f else 1f,
+        if (reduced) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.5f, stiffness = 600f),
+        label = "press")
     Box(
         modifier
             .size(size)

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
@@ -85,25 +84,19 @@ internal fun BriefPanel(
     ProvideTextStyle(LocalTextStyle.current.copy(lineHeight = 1.2.em)) {
         Column(Modifier.fillMaxWidth().testTag("brief-panel")) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(pageTitles[pager.currentPage], Modifier.weight(1f).semantics { stateDescription = pageDescription },
+                    color = Color.LightGray, fontSize = 13.sp, fontWeight = FontWeight.Medium.island,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
                 IconButton(
                     onClick = { turnPage(-1) },
                     enabled = pager.currentPage > 0,
                     modifier = Modifier.size(48.dp).testTag("brief-previous"),
-                ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, tr("Предыдущая страница", "Previous page"), tint = Color.White.copy(alpha = if (pager.currentPage > 0) 0.8f else 0.2f)) }
-                Column(Modifier.weight(1f).semantics(mergeDescendants = true) { stateDescription = pageDescription }, horizontalAlignment = Alignment.CenterHorizontally) {
-                    FitText(tr("Сводка", "Brief"), Color.White, 14.sp, 8.sp, FontWeight.SemiBold.island)
-                    Row(Modifier.padding(top = 5.dp), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        repeat(3) { page ->
-                            Box(Modifier.size(5.dp).clip(CircleShape)
-                                .background(Color.White.copy(alpha = if (pager.currentPage == page) 0.9f else 0.25f)))
-                        }
-                    }
-                }
+                ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, tr("Предыдущая страница", "Previous page"), tint = Color.White.copy(alpha = if (pager.currentPage > 0) 0.8f else 0.25f)) }
                 IconButton(
                     onClick = { turnPage(1) },
                     enabled = pager.currentPage < 2,
                     modifier = Modifier.size(48.dp).testTag("brief-next"),
-                ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, tr("Следующая страница", "Next page"), tint = Color.White.copy(alpha = if (pager.currentPage < 2) 0.8f else 0.2f)) }
+                ) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, tr("Следующая страница", "Next page"), tint = Color.White.copy(alpha = if (pager.currentPage < 2) 0.8f else 0.25f)) }
             }
             HorizontalPager(
                 state = pager,
@@ -111,14 +104,11 @@ internal fun BriefPanel(
                 key = { it },
             ) { page ->
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 1.dp)
-                        .clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.06f))
-                        .padding(8.dp).testTag("brief-page-$page"),
+                    Modifier.fillMaxWidth().padding(bottom = 4.dp).testTag("brief-page-$page"),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    FitText(pageTitles[page], Tints.Lavender, 13.sp, 9.sp, FontWeight.Medium.island, Modifier.fillMaxWidth())
                     when (page) {
-                        0 -> BriefClockPage(s, extras.briefClockStyle, battery, now, time, date, alarm, locked)
+                        0 -> BriefClockPage(extras.briefClockStyle, battery, now, time, date, alarm, locked)
                         1 -> BriefStepsPage(details)
                         2 -> BriefWeatherPage(details) { scope.launch { WeatherRepo.refresh() } }
                     }
@@ -130,7 +120,6 @@ internal fun BriefPanel(
 
 @Composable
 private fun ColumnScope.BriefClockPage(
-    s: IslandSettings,
     style: BriefClockStyle,
     battery: BatteryInfo,
     now: Long,
@@ -141,7 +130,7 @@ private fun ColumnScope.BriefClockPage(
 ) {
     val context = LocalContext.current
     when (style) {
-        BriefClockStyle.DIGITAL -> FitText(time, Color.White, 38.sp, 10.sp, FontWeight.Normal.island,
+        BriefClockStyle.DIGITAL -> FitText(time, Color.White, 29.sp, 14.sp, FontWeight.Normal.island,
             Modifier.fillMaxWidth().testTag("brief-clock"), Digits)
         BriefClockStyle.SPLIT -> {
             val hour = SimpleDateFormat(if (DateFormat.is24HourFormat(context)) "HH" else "h", Lang.locale).format(Date(now))
@@ -149,13 +138,13 @@ private fun ColumnScope.BriefClockPage(
             Row(Modifier.fillMaxWidth().testTag("brief-clock").clearAndSetSemantics { contentDescription = time },
                 horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 listOf(hour, minute).forEach { part ->
-                    Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Tints.Lavender.copy(alpha = 0.15f)).padding(6.dp), contentAlignment = Alignment.Center) {
-                        FitText(part, Color.White, 32.sp, 10.sp, FontWeight.Medium.island, style = Digits)
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = 0.08f)).padding(6.dp), contentAlignment = Alignment.Center) {
+                        FitText(part, Color.White, 26.sp, 14.sp, FontWeight.Medium.island, style = Digits)
                     }
                 }
             }
             if (!DateFormat.is24HourFormat(context)) {
-                FitText(SimpleDateFormat("a", Lang.locale).format(Date(now)), Tints.Lavender, 12.sp, 9.sp, FontWeight.Normal.island, Modifier.fillMaxWidth())
+                FitText(SimpleDateFormat("a", Lang.locale).format(Date(now)), Color.LightGray, 12.sp, 9.sp, FontWeight.Normal.island, Modifier.fillMaxWidth())
             }
         }
         BriefClockStyle.ANALOG -> {
@@ -166,7 +155,6 @@ private fun ColumnScope.BriefClockPage(
     }
     Text(date, color = Color.LightGray, fontSize = 13.sp, lineHeight = 17.sp,
         maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
-    PinnedShortcutRow()
     if (battery.level >= 0) Row(Modifier.testTag("brief-battery"), verticalAlignment = Alignment.CenterVertically) {
         BatteryGlyph(battery.level, when {
             battery.charging -> Tints.Green
@@ -176,12 +164,13 @@ private fun ColumnScope.BriefClockPage(
         Spacer(Modifier.width(6.dp))
         Text("${battery.level}%", color = Color.White, fontSize = 14.sp, style = Digits, maxLines = 1, softWrap = false)
     }
+    PinnedShortcutRow()
     alarm?.takeIf { it.triggerAt - now in 1..86_400_000L }?.let { next ->
         val alarmTime = wakeTime(context, next.triggerAt)
         val remaining = durationWords(next.triggerAt - now)
         val description = trf("{0} · через {1}", "{0} · in {1}", alarmTime, remaining)
         Row(Modifier.fillMaxWidth().testTag("brief-alarm")
-            .then(if (!locked) Modifier.clickable { openAlarm(context, next) } else Modifier)
+            .then(if (!locked) Modifier.heightIn(min = 48.dp).clickable { openAlarm(context, next) } else Modifier)
             .semantics(mergeDescendants = true) { contentDescription = description },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(Ios.alarm, null, tint = AlarmTint, modifier = Modifier.size(16.dp))

@@ -667,6 +667,7 @@ internal fun MessageCard(n: Notice, m: AppMessage, s: IslandSettings, @Suppress(
     val showIcon = s.messageIconMode != MessageIconMode.NONE
     val iconMessage = if (hidden || s.messageIconMode == MessageIconMode.APP) m.copy(avatar = null) else m
     val replyAction = reply?.takeIf { it.noticeId == n.id && !locked }?.action
+    var draft by remember(n.id, locked) { mutableStateOf("") }
     val accent = rememberAccent(s, m.accent)
     var historyOpen by remember(n.id, detail) { mutableStateOf(detail) }
     val hasHistory = m.history.size > 1
@@ -792,9 +793,10 @@ internal fun MessageCard(n: Notice, m: AppMessage, s: IslandSettings, @Suppress(
                 if (replyAction != null) {
                     // Строка ответа стоит под текстом, как кнопки, — на одной линии с ним
                     Box(Modifier.padding(start = 16.dp + (if (showIcon && iconPosition == MessageIconPosition.LEFT) iconSize + 12.dp else 0.dp), end = 16.dp)) {
-                        ReplyField(replyAction, accent) { text ->
-                            if (text.isBlank()) return@ReplyField
-                            if (Controls.sendReply(context, replyAction, text)) {
+                        ReplyField(replyAction, accent, s.reduceEffects, draft, onChange = { draft = it }) {
+                            if (draft.isBlank() || IslandBus.reply.value?.noticeId != n.id) return@ReplyField
+                            if (Controls.sendReply(context, replyAction, draft)) {
+                                draft = ""
                                 IslandBus.reply.value = null
                                 IslandBus.notice.value = null
                                 // Как в ролике: на миг «Отправлено» с галочкой и кому
@@ -1038,8 +1040,9 @@ private fun TextAction(title: String, accent: Color, modifier: Modifier = Modifi
  * поэтому клавиатура покажется.
  */
 @Composable
-private fun ReplyField(action: MsgAction, accent: Color, onSend: (String) -> Unit) {
-    var text by remember { mutableStateOf("") }
+private fun ReplyField(action: MsgAction, accent: Color, reduced: Boolean, text: String,
+    onChange: (String) -> Unit, onSend: () -> Unit,
+) {
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
     LaunchedEffect(Unit) {
@@ -1063,12 +1066,12 @@ private fun ReplyField(action: MsgAction, accent: Color, onSend: (String) -> Uni
         ) {
             BasicTextField(
                 value = text,
-                onValueChange = { text = it },
+                onValueChange = onChange,
                 singleLine = true,
                 textStyle = TextStyle(color = Color.White, fontSize = 15.sp, fontFamily = IslandType.family),
                 cursorBrush = SolidColor(accent),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                keyboardActions = KeyboardActions(onSend = { onSend(text) }),
+                keyboardActions = KeyboardActions(onSend = { if (ready) onSend() }),
                 modifier = Modifier.fillMaxWidth().focusRequester(focus),
                 decorationBox = { inner ->
                     Box(contentAlignment = Alignment.CenterStart) {
@@ -1081,10 +1084,8 @@ private fun ReplyField(action: MsgAction, accent: Color, onSend: (String) -> Uni
             )
         }
         Spacer(Modifier.width(8.dp))
-        RoundButton(
-            Ios.arrowUp, size = 40.dp,
-            bg = if (ready) accent else accent.copy(alpha = 0.35f), fg = onAccent(accent), iconScale = 0.5f,
-        ) { onSend(text) }
+        IslandMetalSend(tr("Отправить ответ", "Send reply"), ready,
+            com.akira.island.voice.rememberReducedIslandMotion(reduced), onClick = onSend)
     }
 }
 

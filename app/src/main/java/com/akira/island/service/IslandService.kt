@@ -924,7 +924,10 @@ class IslandService : AccessibilityService() {
         return pkg in imeSnapshot.packages
     }
 
-    override fun onInterrupt() { scrollToTop?.cancel() }
+    override fun onInterrupt() {
+        scrollToTop?.cancel()
+        com.akira.island.voice.VoiceSession.cancel()
+    }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
@@ -933,6 +936,7 @@ class IslandService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        com.akira.island.voice.VoiceSession.cancel()
         IslandBus.pinnedActivity.value = null
         faceUnlock?.stop(); faceUnlock = null
         IslandBus.overlayVisible.value = false

@@ -12,10 +12,36 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowManager
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import com.akira.island.R
 import java.util.function.Consumer
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+@Composable
+internal fun rememberBackdropAvailability(): Boolean {
+    val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(WindowManager::class.java) }
+    var available by remember(context) { mutableStateOf(Build.VERSION.SDK_INT >= 31 &&
+        runCatching { manager.isCrossWindowBlurEnabled }.getOrDefault(false)) }
+    DisposableEffect(manager) {
+        val listener = Consumer<Boolean> { available = it }
+        var registered = false
+        if (Build.VERSION.SDK_INT >= 31) runCatching {
+            manager.addCrossWindowBlurEnabledListener(context.mainExecutor, listener); registered = true
+        }
+        onDispose {
+            if (Build.VERSION.SDK_INT >= 31 && registered) runCatching { manager.removeCrossWindowBlurEnabledListener(listener) }
+        }
+    }
+    return available
+}
 
 internal fun backdropAllowed(requested: Boolean, enabled: Boolean, visible: Boolean,
     screenOn: Boolean, locked: Boolean, saving: Boolean, reduced: Boolean, shape: Boolean): Boolean =

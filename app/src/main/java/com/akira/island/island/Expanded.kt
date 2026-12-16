@@ -31,7 +31,9 @@ import com.akira.island.service.SPOTIFY_PACKAGE
 import com.akira.island.service.NotifListener
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.core.Animatable
@@ -145,6 +147,15 @@ import com.akira.island.service.ClockControl
 import com.akira.island.service.ClockScreenReader
 import java.text.SimpleDateFormat
 import java.util.Date
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.ui.semantics.Role
+import com.akira.island.voice.VoiceDemoActivity
+import com.akira.island.voice.VoicePalette
+import com.akira.island.voice.VoicePanel
+import com.akira.island.voice.VoiceSession
+import com.akira.island.voice.rememberReducedIslandMotion
 
 private val Dim = Color.White.copy(alpha = 0.55f)
 
@@ -215,6 +226,7 @@ private fun InboxExpanded(items: List<InboxItem>) {
                             Controls.collapse()
                         }
                     }
+                    .heightIn(min = 48.dp)
                     .padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -234,13 +246,17 @@ private fun InboxExpanded(items: List<InboxItem>) {
                         Spacer(Modifier.width(6.dp))
                         Text(ago(now - item.time), color = Dim, fontSize = 12.sp, maxLines = 1)
                     }
+                    if (!hidden && item.appName.isNotBlank() && item.appName != item.title) {
+                        Text(item.appName, color = Color.LightGray, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                     val text = if (hidden) tr("Содержимое скрыто", "Content hidden") else item.text
                     if (text.isNotEmpty()) {
                         Text(text, color = Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
                 if (!locked && NotifListener.canDismiss(item.key)) {
-                    RoundButton(Ios.close, size = 32.dp, iconScale = 0.45f) { NotifListener.dismiss(item.key) }
+                    RoundButton(Ios.close, size = 48.dp, bg = Color.Transparent, iconScale = 0.35f,
+                        label = tr("Скрыть уведомление", "Dismiss notification")) { NotifListener.dismiss(item.key) }
                 }
             }
         }
@@ -282,13 +298,15 @@ private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, batt
                     }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PlayerArt(m, s, Modifier.size(if (narrow) 44.dp else 60.dp)
+                    PlayerArt(m, s, Modifier.size(if (narrow) 48.dp else 56.dp)
                         .clickable(onClickLabel = tr("Открыть плеер", "Open player")) { Controls.openApp(context, m.pkg) })
                     Spacer(Modifier.width(if (narrow) 8.dp else 14.dp))
                     Column(Modifier.weight(1f)) {
                         val titleFit = rememberMarqueeOverflow(m.title)
                         Text(m.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold.island, maxLines = 1,
-                            onTextLayout = titleFit.onTextLayout, modifier = Modifier.marqueeFade(titleFit).basicMarquee(iterations = Int.MAX_VALUE))
+                            onTextLayout = titleFit.onTextLayout, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.marqueeFade(titleFit).then(if (s.reduceEffects) Modifier
+                                else Modifier.basicMarquee(iterations = Int.MAX_VALUE)))
                         if (m.artist.isNotBlank()) {
                             Spacer(Modifier.height(3.dp))
                             Text(m.artist, color = secondaryText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -544,14 +562,15 @@ private fun SeekBar(
     }
 }
 
-/** Таймер как на iPhone: слева оранжевая «пауза» и серый крестик, справа «Таймер» и крупное время. */
+/** A countdown from the existing timer, with progress and explicit pause and stop controls. */
 @Composable
 private fun TimerExpanded(t: TimerState, s: IslandSettings) {
     val now = rememberNow(1_000, active = t.pausedLeft == null && !t.ringing)
     if (t.ringing) {
-        val wobble = rememberInfiniteTransition(label = "bell")
-        val angle = if (s.reduceEffects || !s.fxShake) null
-        else wobble.animateFloat(-16f, 16f, infiniteRepeatable(tween(110), RepeatMode.Reverse), label = "a")
+        val angle = if (s.reduceEffects || !s.fxShake) null else {
+            rememberInfiniteTransition(label = "bell").animateFloat(-16f, 16f,
+                infiniteRepeatable(tween(110), RepeatMode.Reverse), label = "a")
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(50.dp).clip(CircleShape).background(Tints.Orange.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
                 Icon(Ios.bell, null, tint = Tints.Orange,
@@ -568,27 +587,50 @@ private fun TimerExpanded(t: TimerState, s: IslandSettings) {
     }
     val left = t.left(now)
     val color = if (left <= 10_000 && !t.paused) Tints.Red else Tints.Orange
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val buttons: @Composable () -> Unit = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(if (t.paused) Ios.play else Ios.pause, size = 50.dp,
-                    bg = color.copy(alpha = 0.25f), fg = color, iconScale = 0.5f) {
-                    if (t.paused) Controls.resumeTimer() else Controls.pauseTimer()
+    val fraction = (left.toDouble() / t.totalMs.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
+    val reduced = rememberReducedIslandMotion(s.reduceEffects)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(if (t.paused) tr("Таймер на паузе", "Timer paused") else tr("Таймер", "Timer"),
+            color = Color.LightGray, fontSize = 14.sp, fontWeight = FontWeight.Medium.island)
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val timerText: @Composable (Modifier) -> Unit = { modifier ->
+                FitText(formatDuration(left + 999), color, 38.sp, 16.sp,
+                    FontWeight.Medium.island, modifier, Digits)
+            }
+            val buttons: @Composable () -> Unit = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    RoundButton(if (t.paused) Ios.play else Ios.pause, size = 48.dp,
+                        bg = color.copy(alpha = 0.18f), fg = color, iconScale = 0.45f,
+                        label = if (t.paused) tr("Продолжить таймер", "Resume timer") else tr("Приостановить таймер", "Pause timer"),
+                        reduced = reduced) {
+                        if (t.paused) Controls.resumeTimer() else Controls.pauseTimer()
+                    }
+                    RoundButton(Ios.close, size = 48.dp, bg = Color.White.copy(alpha = .10f), iconScale = .42f,
+                        label = tr("Остановить таймер", "Stop timer"), reduced = reduced) { Controls.cancelTimer() }
                 }
-                Spacer(Modifier.width(12.dp))
-                RoundButton(Ios.close, size = 50.dp, bg = Color.White.copy(alpha = 0.2f), iconScale = 0.44f) { Controls.cancelTimer() }
+            }
+            if (maxWidth < 220.dp) {
+                Column {
+                    timerText(Modifier.fillMaxWidth())
+                    buttons()
+                }
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    timerText(Modifier.weight(1f))
+                    buttons()
+                }
             }
         }
-        if (maxWidth < 260.dp) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (t.paused) tr("Пауза", "Paused") else tr("Таймер", "Timer"), color = color, fontSize = 15.sp)
-            FitText(formatDuration(left + 999), color, 40.sp, 24.sp, FontWeight.Normal.island, Modifier.fillMaxWidth())
-            buttons()
-        } else Row(verticalAlignment = Alignment.CenterVertically) {
-            buttons()
-            Spacer(Modifier.weight(1f))
-            Text(if (t.paused) tr("Пауза", "Paused") else tr("Таймер", "Timer"), color = color, fontSize = 15.sp, modifier = Modifier.padding(top = 14.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(formatDuration(left + 999), color = color, fontSize = 44.sp, style = Digits.copy(fontWeight = FontWeight.Normal.island), maxLines = 1, softWrap = false)
+        val rtl = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
+        Canvas(Modifier.fillMaxWidth().height(4.dp).semantics {
+            contentDescription = tr("Оставшееся время", "Timer remaining")
+            progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+        }) {
+            val round = CornerRadius(size.height / 2f)
+            val width = size.width * fraction
+            drawRoundRect(Color.White.copy(alpha = .13f), cornerRadius = round)
+            drawRoundRect(color, topLeft = Offset(if (rtl) size.width - width else 0f, 0f),
+                size = Size(width, size.height), cornerRadius = round)
         }
     }
 }
@@ -899,6 +941,31 @@ private fun LiveExpanded(l: LiveInfo) {
  * Раскрытый пустой остров: часы, заряд и кнопки, которые выбрали в «Поведении» (по умолчанию таймер,
  * секундомер и фонарик). Кнопок нет — только часы и заряд, остров компактный.
  */
+private enum class IdlePanel { BRIEF, CONTROLS, VOICE }
+
+@Composable
+private fun IdlePanelTabs(panel: IdlePanel, canControl: Boolean, canSpeak: Boolean, select: (IdlePanel) -> Unit) {
+    val tabs = buildList {
+        add(IdlePanel.BRIEF to tr("Сводка", "Brief"))
+        if (canControl) add(IdlePanel.CONTROLS to tr("Управление", "Controls"))
+        if (canSpeak) add(IdlePanel.VOICE to tr("Голос", "Voice"))
+    }
+    if (tabs.size < 2) return
+    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        for ((item, title) in tabs) {
+            val selected = panel == item
+            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
+                .selectable(selected, role = Role.Tab) { select(item) }
+                .background(Color.White.copy(alpha = if (selected) .095f else 0f))
+                .padding(horizontal = 3.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
+                Text(title, color = if (selected) Color.White else Color.LightGray,
+                    fontWeight = if (selected) FontWeight.SemiBold.island else FontWeight.Normal.island,
+                    textAlign = TextAlign.Center, fontSize = 13.sp)
+            }
+        }
+    }
+}
+
 @Composable
 private fun IdleExpanded(s: IslandSettings, battery: BatteryInfo) {
     val context = LocalContext.current
@@ -916,56 +983,112 @@ private fun IdleExpanded(s: IslandSettings, battery: BatteryInfo) {
         .replaceFirstChar { it.titlecase(Lang.locale) }
     val alarm by IslandBus.nextAlarm.collectAsState()
     val weatherInMenu = !extras.briefEnabled && extras.weatherEnabled && extras.weatherCity.isNotBlank() && !locked
-    val scroll = rememberScrollState()
+    val keyguard by IslandBus.keyguard.collectAsState()
+    val expanded by IslandBus.expanded.collectAsState()
+    val preview = LocalIslandPreview.current
+    val actions = if (extras.briefEnabled && locked) emptyList() else s.quickActions
+    val alarmCreator = s.showAlarmCreator && !locked
+    val canControl = !locked && (extras.controls || actions.isNotEmpty() || alarmCreator)
+    val canSpeak = !locked && !keyguard && !preview
+    var selected by remember { mutableStateOf(IdlePanel.BRIEF) }
+    val panel = when (selected) {
+        IdlePanel.CONTROLS -> if (canControl) selected else IdlePanel.BRIEF
+        IdlePanel.VOICE -> if (canSpeak) selected else IdlePanel.BRIEF
+        IdlePanel.BRIEF -> selected
+    }
+    val pages = rememberSaveableStateHolder()
+    val scroll = key(panel) { rememberScrollState() }
+    LaunchedEffect(expanded, locked, keyguard) {
+        if (!preview && (!expanded || locked || keyguard)) selected = IdlePanel.BRIEF
+    }
     Column(Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0).testTag("expanded-idle-menu")) {
-        if (extras.briefEnabled) {
-            BriefPanel(s, extras, battery, now, time, date, alarm)
-        } else Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(clockText(time, 36.sp), color = Color.White, fontSize = 36.sp, style = Digits)
-                Text(date, color = Dim, fontSize = 14.sp)
-                // Ближайший будильник в пределах суток — под датой, как на экране блокировки iPhone
-                alarm?.takeIf { it.triggerAt - now in 1..86_400_000L }?.let { a ->
-                    Row(
-                        Modifier.padding(top = 3.dp).clickable { openAlarm(context, a) },
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(Ios.alarm, null, tint = AlarmTint, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text(trf("{0} · через {1}", "{0} · in {1}", wakeTime(context, a.triggerAt), durationWords(a.triggerAt - now)),
-                            color = AlarmTint, fontSize = 13.sp, maxLines = 1)
+        IdlePanelTabs(panel, canControl, canSpeak) {
+            if (panel == IdlePanel.VOICE && it != panel) VoiceSession.cancel()
+            selected = it
+        }
+        if (panel == IdlePanel.VOICE) {
+            val state by VoiceSession.state.collectAsState()
+            val reduced = rememberReducedIslandMotion(s.reduceEffects)
+            val available = remember(context) { VoiceSession.available(context) }
+            val palette = VoicePalette.entries.firstOrNull { it.name == s.voicePalette } ?: VoicePalette.RAINBOW
+            DisposableEffect(Unit) { onDispose { VoiceSession.cancel() } }
+            VoicePanel(state, palette, reduced,
+                onPalette = { SettingsRepo.update { copy(voicePalette = it.name) } },
+                onMic = { VoiceSession.open(context) },
+                onClose = {
+                    VoiceSession.cancel()
+                    selected = IdlePanel.BRIEF
+                },
+                level = { VoiceSession.rms },
+                modifier = Modifier.padding(top = 8.dp),
+                onTimer = state.id?.let { id -> { VoiceSession.confirmTimer(id) } },
+                onStop = state.id?.let { id -> { VoiceSession.stop(id) } },
+                onSettings = {
+                    val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:${context.packageName}")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (runCatching { context.startActivity(intent) }.isSuccess) Controls.collapse()
+                },
+                onDemo = {
+                    val intent = android.content.Intent(context, VoiceDemoActivity::class.java)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (runCatching { context.startActivity(intent) }.isSuccess) Controls.collapse()
+                },
+                micAvailable = available,
+            )
+            return@Column
+        }
+        if (panel == IdlePanel.BRIEF) {
+            if (extras.briefEnabled) {
+                pages.SaveableStateProvider(IdlePanel.BRIEF.name) {
+                    BriefPanel(s, extras, battery, now, time, date, alarm)
+                }
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(clockText(time, 36.sp), color = Color.White, fontSize = 36.sp, style = Digits)
+                    Text(date, color = Dim, fontSize = 14.sp)
+                    // Ближайший будильник в пределах суток — под датой, как на экране блокировки iPhone
+                    alarm?.takeIf { it.triggerAt - now in 1..86_400_000L }?.let { a ->
+                        Row(
+                            Modifier.padding(top = 3.dp).clickable { openAlarm(context, a) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(Ios.alarm, null, tint = AlarmTint, modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(trf("{0} · через {1}", "{0} · in {1}", wakeTime(context, a.triggerAt), durationWords(a.triggerAt - now)),
+                                color = AlarmTint, fontSize = 13.sp, maxLines = 1)
+                        }
+                    }
+                }
+                if (battery.level >= 0) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BatteryGlyph(battery.level, when {
+                            battery.charging -> Tints.Green
+                            battery.level <= 15 -> Tints.Red
+                            else -> Color.White
+                        }, Modifier.size(26.dp, 13.dp).testTag("expanded-idle-battery-icon"))
+                        Spacer(Modifier.width(4.dp))
+                        Text("${battery.level}%", color = Color.White, fontSize = 16.sp, style = Digits)
                     }
                 }
             }
-            if (battery.level >= 0) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    BatteryGlyph(battery.level, when {
-                        battery.charging -> Tints.Green
-                        battery.level <= 15 -> Tints.Red
-                        else -> Color.White
-                    }, Modifier.size(26.dp, 13.dp).testTag("expanded-idle-battery-icon"))
-                    Spacer(Modifier.width(4.dp))
-                    Text("${battery.level}%", color = Color.White, fontSize = 16.sp, style = Digits)
-                }
+            if (!extras.briefEnabled) PinnedShortcutRow()
+            if (battery.charging) {
+                val measurements = listOfNotNull(
+                    battery.powerWatts?.let { trf("{0} Вт на батарее", "{0} W at battery", String.format(java.util.Locale.ROOT, "%.1f", it)) },
+                    battery.currentMa?.let { trf("{0} мА", "{0} mA", it.toInt()) },
+                    battery.remainingMs?.takeIf { it > 0 && (!battery.remainingApproximate || s.adaptiveChargeEta) }?.let {
+                        if (battery.remainingApproximate) trf("Примерно до полного заряда: {0}", "Approximately until full: {0}", formatDuration(it))
+                        else trf("До полного заряда: {0}", "Until full: {0}", formatDuration(it))
+                    },
+                )
+                if (measurements.isNotEmpty()) Text(measurements.joinToString(" · "), color = Dim, fontSize = 12.sp,
+                    modifier = Modifier.padding(top = 8.dp))
             }
+            if (weatherInMenu) PanelWeather(s, extras, now)
+            IdleStandaloneInfo()
+            if (!locked) return@Column
         }
-        if (!extras.briefEnabled) PinnedShortcutRow()
-        if (battery.charging) {
-            val measurements = listOfNotNull(
-                battery.powerWatts?.let { trf("{0} Вт на батарее", "{0} W at battery", String.format(java.util.Locale.ROOT, "%.1f", it)) },
-                battery.currentMa?.let { trf("{0} мА", "{0} mA", it.toInt()) },
-                battery.remainingMs?.takeIf { it > 0 && (!battery.remainingApproximate || s.adaptiveChargeEta) }?.let {
-                    if (battery.remainingApproximate) trf("Примерно до полного заряда: {0}", "Approximately until full: {0}", formatDuration(it))
-                    else trf("До полного заряда: {0}", "Until full: {0}", formatDuration(it))
-                },
-            )
-            if (measurements.isNotEmpty()) Text(measurements.joinToString(" · "), color = Dim, fontSize = 12.sp,
-                modifier = Modifier.padding(top = 8.dp))
-        }
-        if (weatherInMenu) PanelWeather(s, extras, now)
-        IdleExtras(s)
-        val actions = if (extras.briefEnabled && locked) emptyList() else s.quickActions
-        val alarmCreator = s.showAlarmCreator && !locked
+        if (panel == IdlePanel.CONTROLS && extras.controls) IdleControls(s)
         if (actions.isEmpty() && !alarmCreator) return@Column
         Spacer(Modifier.height(if (weatherInMenu) 8.dp else 16.dp))
         val spacing = if (weatherInMenu) 6.dp else 10.dp

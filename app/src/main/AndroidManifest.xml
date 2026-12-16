@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Optional face-only mode: granted explicitly through Shizuku, not at startup. -->
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
@@ -48,6 +50,9 @@
         android:required="false" />
 
     <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />
@@ -100,6 +105,18 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".voice.VoiceDemoActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Island" />
+
+        <activity
+            android:name=".voice.VoiceCaptureActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:theme="@style/IslandVoiceCapture" />
 
         <activity
             android:name=".ui.SystemAlarmActivity"

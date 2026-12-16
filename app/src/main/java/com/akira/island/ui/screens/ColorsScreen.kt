@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.akira.island.core.IslandBus
 import com.akira.island.core.tr
 import com.akira.island.service.IslandBackdropBlur
+import com.akira.island.service.rememberBackdropAvailability
 import com.akira.island.data.*
 import com.akira.island.island.PreviewScene
 import com.akira.island.ui.*
@@ -118,7 +119,7 @@ private fun GlassBlurSettings(s: IslandSettings) {
             SettingsRepo.update { copy(glassBlurStrength = value.toInt().coerceIn(0, 100)) }
         }
     }
-    BlurStrengthPreview(strength, blurAvailable && !s.reduceEffects)
+    BlurStrengthPreview(strength, blurAvailable && !s.reduceEffects, edgeRefraction = s.liquidGlass && !s.reduceEffects)
     when {
         s.reduceEffects -> SettingsHint(tr("Размытие отключено режимом уменьшения эффектов.", "Reduce effects turns off blur."))
         blurRejected || !blurAvailable -> SettingsHint(tr("Системное размытие сейчас недоступно.", "System blur is currently unavailable."))
@@ -191,24 +192,6 @@ private fun TextPalette(selected: Long) {
         singleLine = true, shape = RoundedCornerShape(8.dp), modifier = Modifier.fillMaxWidth())
 }
 
-@Composable
-private fun rememberBackdropAvailability(): Boolean {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val manager = remember(context) { context.getSystemService(android.view.WindowManager::class.java) }
-    var available by remember(context) { mutableStateOf(android.os.Build.VERSION.SDK_INT >= 31 &&
-        runCatching { manager.isCrossWindowBlurEnabled }.getOrDefault(false)) }
-    DisposableEffect(manager) {
-        val listener = java.util.function.Consumer<Boolean> { available = it }
-        var registered = false
-        if (android.os.Build.VERSION.SDK_INT >= 31) runCatching {
-            manager.addCrossWindowBlurEnabledListener(context.mainExecutor, listener); registered = true
-        }
-        onDispose {
-            if (android.os.Build.VERSION.SDK_INT >= 31 && registered) runCatching { manager.removeCrossWindowBlurEnabledListener(listener) }
-        }
-    }
-    return available
-}
 
 @Composable
 fun <T> ChoiceStrip(values: List<T>, selected: T, title: (T) -> String, onSelect: (T) -> Unit) {
