@@ -198,7 +198,11 @@ fun IslandOverlay(
     val saved by SettingsRepo.state.collectAsState()
     val powerSave by IslandBus.powerSave.collectAsState()
     // В энергосбережении Android с «Экономией заряда» остров обходится без живых эффектов
-    val s = remember(saved, powerSave) { saved.forPowerSave(powerSave) }
+    val reduceMotion = com.akira.island.voice.rememberReducedIslandMotion(saved.reduceEffects)
+    val s = remember(saved, powerSave, reduceMotion) {
+        if (reduceMotion && !saved.reduceEffects) saved.copy(reduceEffects = true)
+        else saved.forPowerSave(powerSave)
+    }
     val media by IslandBus.media.collectAsState()
     val lyrics by IslandBus.lyrics.collectAsState()
     val progress by IslandBus.progress.collectAsState()

@@ -113,7 +113,9 @@ fun IslandTheme(content: @Composable () -> Unit) {
     val family = IslandType.family
     val shift = IslandType.shift
     val typography = remember(family, shift) { islandTypography(family) }
-    MaterialTheme(colorScheme = darkColorScheme(), typography = typography, content = content)
+    com.akira.island.ui.ReactionPolicy {
+        MaterialTheme(colorScheme = darkColorScheme(), typography = typography, content = content)
+    }
 }
 
 /**

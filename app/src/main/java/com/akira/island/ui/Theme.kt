@@ -47,23 +47,23 @@ internal data class UiPalette(
 )
 
 private val DefaultPalette = UiPalette(
-    Bg = Color(0xFF14151B),
-    Card = Color(0xFF202127),
-    CardBorder = Color(0xFF303139),
-    IconBg = Color(0xFF2F3039),
-    Primary = Color(0xFFC9ACFF),
-    OnPrimary = Color(0xFF30253E),
-    Text = Color(0xFFF5F4FC),
-    Sub = Color(0xFFC0BFCA),
-    Divider = Color(0xFF34353D),
-    Nav = Color(0xFF1C1D25),
-    Outline = Color(0xFF878593),
-    InactiveTrack = Color(0xFF51515D),
-    ValueBg = Color(0xFF35303F),
-    PreviewStart = Color(0xFF353044),
-    PreviewEnd = Color(0xFF292533),
-    PreviewLight = Color(0xFF55476D),
-    PreviewBorder = Color(0xFF584C69),
+    Bg = Color(0xFF090C11),
+    Card = Color(0xFF141920),
+    CardBorder = Color(0xFF252D37),
+    IconBg = Color(0xFF202C37),
+    Primary = Color(0xFF88D6FF),
+    OnPrimary = Color(0xFF092A40),
+    Text = Color(0xFFF5F8FB),
+    Sub = Color(0xFFAAB6C6),
+    Divider = Color(0xFF28313D),
+    Nav = Color(0xFF141C26),
+    Outline = Color(0xFF8A9BAC),
+    InactiveTrack = Color(0xFF414E5C),
+    ValueBg = Color(0xFF203646),
+    PreviewStart = Color(0xFF13283A),
+    PreviewEnd = Color(0xFF0D1621),
+    PreviewLight = Color(0xFF1C4867),
+    PreviewBorder = Color(0xFF324357),
     isLight = false,
 )
 
@@ -112,6 +112,10 @@ private val DefaultScheme = darkColorScheme(
     onSurface = DefaultPalette.Text,
     surfaceVariant = DefaultPalette.IconBg,
     onSurfaceVariant = DefaultPalette.Sub,
+    primaryContainer = DefaultPalette.ValueBg,
+    onPrimaryContainer = DefaultPalette.Text,
+    secondaryContainer = DefaultPalette.ValueBg,
+    onSecondaryContainer = DefaultPalette.Primary,
     surfaceContainerHigh = DefaultPalette.Card,
     outline = DefaultPalette.Outline,
     outlineVariant = DefaultPalette.CardBorder,
@@ -154,17 +158,19 @@ fun IslandTheme(followSystem: Boolean = false, content: @Composable () -> Unit) 
         } else null
     }
     val palette = remember(systemScheme, dark) { systemScheme?.appPalette(dark) ?: DefaultPalette }
-    CompositionLocalProvider(LocalPalette provides palette) {
-        MaterialTheme(
-            colorScheme = systemScheme ?: DefaultScheme,
-            typography = InterTypography,
-            shapes = Shapes(
-                small = RoundedCornerShape(10.dp),
-                medium = RoundedCornerShape(14.dp),
-                large = RoundedCornerShape(20.dp),
-                extraLarge = RoundedCornerShape(22.dp),
-            ),
-            content = content,
-        )
+    ReactionPolicy {
+        CompositionLocalProvider(LocalPalette provides palette) {
+            MaterialTheme(
+                colorScheme = systemScheme ?: DefaultScheme,
+                typography = InterTypography,
+                shapes = Shapes(
+                    small = RoundedCornerShape(10.dp),
+                    medium = RoundedCornerShape(14.dp),
+                    large = RoundedCornerShape(20.dp),
+                    extraLarge = RoundedCornerShape(22.dp),
+                ),
+                content = content,
+            )
+        }
     }
 }

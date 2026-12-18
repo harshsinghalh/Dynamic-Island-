@@ -5,81 +5,76 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akira.island.core.tr
-import com.akira.island.core.trf
-import com.akira.island.island.IslandMetalSend
 import com.akira.island.island.Text
 
 internal fun voiceStatus(phase: VoicePhase): String = when (phase) {
     VoicePhase.IDLE -> tr("Скажите что-нибудь…", "Say something…")
     VoicePhase.STARTING -> tr("Запуск микрофона…", "Starting microphone…")
-    VoicePhase.PERMISSION -> tr("Требуется доступ к микрофону", "Microphone access needed")
+    VoicePhase.PERMISSION -> tr("Нужен доступ к микрофону", "Microphone access needed")
     VoicePhase.LISTENING -> tr("Слушаю…", "Listening…")
     VoicePhase.TRANSCRIBING -> tr("Распознаю речь…", "Transcribing…")
     VoicePhase.THINKING -> tr("Думаю…", "Thinking…")
-    VoicePhase.RESULT -> tr("Распознавание завершено", "Transcription complete")
-    VoicePhase.ERROR -> tr("Голосовой ввод недоступен", "Voice input unavailable")
+    VoicePhase.RESULT -> tr("Распознанная речь", "Transcript")
+    VoicePhase.ERROR -> tr("Не удалось распознать речь", "Couldn't transcribe speech")
 }
 
-private fun errorText(error: VoiceError): String = when (error) {
-    VoiceError.UNAVAILABLE -> tr("На устройстве нет доступной службы распознавания речи.", "No speech recognition service is available on this device.")
+internal fun SpeechRoute.label(): String = when (this) {
+    SpeechRoute.ON_DEVICE -> tr("Распознавание на устройстве", "On-device speech")
+    SpeechRoute.SYSTEM -> tr("Системная служба может использовать интернет", "System speech may use the network")
+}
+
+internal fun errorText(error: VoiceError): String = when (error) {
+    VoiceError.UNAVAILABLE -> tr("Служба распознавания речи недоступна.", "Speech recognition is unavailable.")
     VoiceError.DENIED -> tr("Разрешите доступ к микрофону в настройках приложения.", "Allow microphone access in app settings.")
     VoiceError.NO_SPEECH -> tr("Речь не распознана. Попробуйте ещё раз.", "No speech was recognized. Try again.")
-    VoiceError.CONNECTION -> tr("Служба распознавания недоступна. Проверьте подключение.", "The speech service is unavailable. Check your connection.")
+    VoiceError.CONNECTION -> tr("Проверьте подключение и повторите попытку.", "Check your connection and try again.")
     VoiceError.CAPTURE -> tr("Микрофон недоступен. Проверьте настройки конфиденциальности.", "Microphone unavailable. Check your privacy settings.")
+    VoiceError.MODEL -> tr("Для этого языка нет доступной модели речи.", "No speech model is available for this language.")
+    VoiceError.BUSY -> tr("Микрофон или служба распознавания заняты.", "The microphone or speech service is busy.")
+    VoiceError.TIMEOUT -> tr("Служба распознавания не ответила вовремя.", "The speech service timed out.")
     VoiceError.TIMER_ACTIVE -> tr("Сначала остановите текущий таймер.", "Stop the current timer first.")
+    VoiceError.TIMER_FAILED -> tr("Не удалось запустить таймер.", "Couldn't start the timer.")
 }
 
 @Composable
@@ -97,7 +92,6 @@ internal fun rememberReducedIslandMotion(reduceEffects: Boolean): Boolean {
     return reduceEffects || reduced
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun VoicePanel(
     state: VoiceUi,
@@ -115,163 +109,145 @@ internal fun VoicePanel(
     micAvailable: Boolean = true,
     demo: Boolean = false,
 ) {
-    val shape = RoundedCornerShape(20.dp)
-    var options by remember { mutableStateOf(false) }
-    val result: @Composable () -> Unit = {
-        VoiceResult(state, palette, reduced, demo, onTimer)
+    var options by remember { mutableStateOf(demo) }
+    val context = LocalContext.current
+    val preferred = remember(context, demo, micAvailable) {
+        if (demo || !micAvailable) null else VoiceSession.preferredRoute(context)
     }
-    Column(modifier.fillMaxWidth().testTag("voice-panel"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (demo) result()
-        Column(Modifier.fillMaxWidth().voiceTilt(demo, reduced).clip(shape).background(Color(0xFF1C1C1E))
-            .border(1.dp, Color.White.copy(alpha = .11f), shape)) {
-            Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                VoiceStatus(state.phase, demo, reduced)
-                if (state.phase == VoicePhase.ERROR) {
-                    state.error?.let { Text(errorText(it), color = Color.LightGray, fontSize = 13.sp) }
-                    if (state.error == VoiceError.DENIED && onSettings != null) {
-                        TextButton(onClick = onSettings) { Text(tr("Настройки микрофона", "Microphone settings"), color = Color.White) }
-                    }
-                } else if (state.phase == VoicePhase.IDLE && !micAvailable) {
-                    Text(errorText(VoiceError.UNAVAILABLE), color = Color.LightGray, fontSize = 13.sp)
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    VoiceControl(Icons.Rounded.Add, tr("Варианты волны", "Wave options"), reduced, { options = !options })
-                    Spacer(Modifier.weight(1f))
-                    if (state.phase == VoicePhase.LISTENING) {
-                        Box(Modifier.padding(end = 6.dp).size(7.dp)
-                            .background(Color(0xFFFC81A4), CircleShape))
-                    }
-                    if (state.phase == VoicePhase.LISTENING && onStop != null) {
-                        VoiceControl(Icons.Rounded.Stop, tr("Завершить запись", "Finish speaking"), reduced, onStop)
-                    } else {
-                        VoiceControl(Icons.Rounded.Mic, tr("Начать голосовой ввод", "Start voice input"), reduced, onMic,
-                            enabled = micAvailable && !state.capturing && state.phase != VoicePhase.THINKING)
-                    }
-                    VoiceControl(Icons.Rounded.Close, tr("Закрыть голосовой ввод", "Close voice input"), reduced, onClose)
-                }
-            }
-            if (state.phase in setOf(VoicePhase.LISTENING, VoicePhase.TRANSCRIBING, VoicePhase.THINKING)) {
-                VoiceField(state.phase, palette, reduced, level, Modifier.fillMaxWidth().height(36.dp))
-            }
+    val phase = state.phase
+    val listening = phase == VoicePhase.LISTENING
+    val result = phase == VoicePhase.RESULT
+    Column(modifier.fillMaxWidth().testTag("voice-panel"), horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (demo) AnimatedVisibility(
+            visible = result,
+            enter = if (reduced) EnterTransition.None else expandVertically(tween(185), expandFrom = Alignment.Bottom),
+            exit = ExitTransition.None,
+        ) {
+            if (result) VoiceResult(state, palette, reduced, demo = true, onTimer = null)
         }
-        if (!demo) result()
-        if (options) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                VoicePalette.entries.forEach { item ->
-                    val selected = item == palette
-                    Box(Modifier.heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton) { onPalette(item) }
-                        .padding(horizontal = 10.dp), contentAlignment = Alignment.Center) {
-                        Text(item.name.lowercase().replaceFirstChar { it.uppercaseChar() },
-                            color = if (selected) Color(0xFFD5DFEF) else Color.LightGray,
-                            fontSize = 13.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal)
+        Column(Modifier.fillMaxWidth().voiceSurface(demo, reduced)) {
+            Column(Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (listening) {
+                        Spacer(Modifier.padding(end = 7.dp).size(7.dp).background(Color(0xFFFF8291), CircleShape))
                     }
+                    VoiceStatus(phase, demo, reduced, micAvailable)
                 }
-            }
-            if (onDemo != null) TextButton(onClick = onDemo) { Text(tr("Демо анимаций", "Animation demo"), color = Color.White) }
-        }
-    }
-}
-
-@Composable
-private fun VoiceResult(state: VoiceUi, palette: VoicePalette, reduced: Boolean, demo: Boolean, onTimer: (() -> Unit)?) {
-    AnimatedVisibility(state.phase == VoicePhase.RESULT,
-        enter = if (reduced) fadeIn(tween(0)) else fadeIn(tween(145)) + expandVertically(
-            animationSpec = spring(dampingRatio = .84f, stiffness = 520f),
-            expandFrom = if (demo) Alignment.Bottom else Alignment.Top,
-        ),
-        exit = if (reduced) fadeOut(tween(0)) else fadeOut(tween(110)) + shrinkVertically(tween(140))) {
-        val resultShape = RoundedCornerShape(16.dp)
-        Column(Modifier.fillMaxWidth().clip(resultShape).background(Color(0xFF242730))) {
-            Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (demo) "Agent" else tr("Распознанная речь", "Transcript"),
-                    color = Color(0xFFD5DFEF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                Text(state.transcript, color = Color.White, fontSize = 15.sp,
-                    modifier = Modifier.testTag("voice-transcript"))
-                if (state.timerStarted) {
-                    Text(trf("Таймер запущен · {0} мин", "Timer started · {0} min", state.timerMinutes ?: 0), color = Color.White)
-                } else if (state.timerMinutes != null && onTimer != null) {
-                    val confirm = trf("Запустить таймер · {0} мин", "Start timer · {0} min", state.timerMinutes)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(confirm, Modifier.weight(1f), fontSize = 14.sp, color = Color.White)
-                        IslandMetalSend(confirm, enabled = true, reduced = reduced, onClick = onTimer)
-                    }
-                }
-                state.error?.let { Text(errorText(it), color = Color.LightGray, fontSize = 13.sp) }
-            }
-            if (demo) VoiceField(VoicePhase.RESULT, palette, reduced, { 0f },
-                Modifier.fillMaxWidth().height(16.dp), miniature = true)
-        }
-    }
-}
-
-@Composable
-private fun VoiceControl(icon: ImageVector, label: String, reduced: Boolean, onClick: () -> Unit, enabled: Boolean = true) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed && !reduced) .88f else 1f,
-        if (reduced) snap() else spring(dampingRatio = .72f, stiffness = 620f), label = "Voice control press")
-    IconButton(onClick, modifier = Modifier.size(48.dp), enabled = enabled, interactionSource = interaction) {
-        Box(Modifier.size(34.dp).graphicsLayer { scaleX = scale; scaleY = scale }
-            .background(Color.White.copy(alpha = if (pressed) .16f else .08f), CircleShape),
-            contentAlignment = Alignment.Center) {
-            Icon(icon, label, tint = Color.White.copy(alpha = if (enabled) 1f else .50f), modifier = Modifier.size(18.dp))
-        }
-    }
-}
-
-
-@Composable
-private fun VoiceStatus(phase: VoicePhase, demo: Boolean, reduced: Boolean) {
-    val label = if (demo && phase == VoicePhase.IDLE) "Ask me anything…" else voiceStatus(phase)
-    val modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("voice-status")
-    if (phase == VoicePhase.THINKING && !reduced) {
-        val transition = rememberInfiniteTransition(label = "Thinking text")
-        val offset by transition.animateFloat(-38f, 140f, infiniteRepeatable(tween(1100)), label = "Light sweep")
-        val density = LocalDensity.current
-        val brush = Brush.linearGradient(listOf(Color(0xFFA8A9B1), Color.White, Color(0xFFA8A9B1)),
-            start = Offset(with(density) { offset.dp.toPx() }, 0f),
-            end = Offset(with(density) { (offset + 35f).dp.toPx() }, 0f))
-        androidx.compose.material3.Text(label, modifier, style = TextStyle(
-            brush = brush, fontSize = 15.sp, fontWeight = FontWeight.Medium))
-    } else {
-        Text(label, modifier, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-    }
-}
-
-private fun Modifier.voiceTilt(demo: Boolean, reduced: Boolean): Modifier {
-    if (reduced) return this
-    return composed {
-        var x by remember { mutableFloatStateOf(0f) }
-        var y by remember { mutableFloatStateOf(0f) }
-        val degrees = if (demo) 4f else 1f
-        val pitch by animateFloatAsState(y * degrees, spring(stiffness = 720f), label = "Voice pitch")
-        val yaw by animateFloatAsState(x * degrees, spring(stiffness = 720f), label = "Voice yaw")
-        pointerInput(demo) {
-            awaitPointerEventScope {
-                try {
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                        val pointer = event.changes.firstOrNull()
-                        if (pointer != null && size.width > 0 && size.height > 0 &&
-                            event.type != PointerEventType.Exit &&
-                            (pointer.pressed || demo && pointer.type == PointerType.Mouse)) {
-                            x = (pointer.position.x / size.width * 2f - 1f).coerceIn(-1f, 1f)
-                            y = (1f - pointer.position.y / size.height * 2f).coerceIn(-1f, 1f)
-                        } else {
-                            x = 0f
-                            y = 0f
+                when {
+                    phase == VoicePhase.ERROR -> VoiceFailure(state, demo, onSettings)
+                    !demo && !micAvailable -> {
+                        Secondary(tr("Служба распознавания речи недоступна.", "No speech service is available on this device."))
+                        if (onDemo != null) TextButton(onClick = onDemo) {
+                            Text(tr("Посмотреть демо", "Try the demo"), color = VoiceInk.Aqua)
                         }
                     }
-                } finally {
-                    x = 0f
-                    y = 0f
+                    state.partial.isNotEmpty() && (listening || phase == VoicePhase.TRANSCRIBING) -> {
+                        // Keep the newest words visible without a scrolling animation or per-word announcements.
+                        Box(Modifier.fillMaxWidth().clipToBounds()) {
+                            Text(state.partial, Modifier.wrapContentWidth(Alignment.End, unbounded = true)
+                                .testTag("voice-partial"), maxLines = 1, softWrap = false,
+                                fontSize = 14.sp, color = VoiceInk.Pearl)
+                        }
+                    }
+                    !demo && !result -> (state.route ?: preferred)?.let { Secondary(it.label()) }
+                    else -> Unit
                 }
             }
-        }.graphicsLayer {
-            rotationX = pitch
-            rotationY = yaw
-            cameraDistance = 12f * density
+            if (!demo && result) VoiceResult(state, palette, reduced, demo = false, onTimer = onTimer)
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                VoiceControl(Icons.Rounded.Add, tr("Варианты волны", "Wave options"), reduced,
+                    onClick = { options = !options }, selected = options, modifier = Modifier.testTag("voice-options"))
+                Spacer(Modifier.weight(1f))
+                val stopping = listening && onStop != null
+                val retry = phase == VoicePhase.ERROR
+                VoiceControl(
+                    icon = when {
+                        stopping -> Icons.Rounded.Stop
+                        retry -> Icons.Rounded.Refresh
+                        else -> Icons.Rounded.Mic
+                    },
+                    label = when {
+                        stopping -> tr("Завершить запись", "Finish speaking")
+                        retry -> tr("Повторить голосовой ввод", "Retry voice input")
+                        demo -> tr("Начать демонстрацию", "Play voice demo")
+                        result -> tr("Записать снова", "Record again")
+                        else -> tr("Начать голосовой ввод", "Start voice input")
+                    },
+                    reduced = reduced, onClick = if (stopping) checkNotNull(onStop) else onMic,
+                    enabled = stopping || (micAvailable && !state.capturing && phase != VoicePhase.THINKING),
+                    primary = true, modifier = Modifier.testTag(if (stopping) "voice-stop" else "voice-mic"),
+                )
+                VoiceControl(Icons.Rounded.Close,
+                    if (demo) tr("Сбросить демо", "Reset demo") else tr("Закрыть голосовой ввод", "Close voice input"),
+                    reduced, onClose, modifier = Modifier.testTag("voice-close"))
+            }
+            if (phase.hasField) {
+                VoiceField(phase, palette, reduced, level, Modifier.fillMaxWidth().height(36.dp))
+            }
+        }
+        if (options) {
+            WaveOptions(palette, onPalette)
+            if (onDemo != null && micAvailable && !state.capturing) {
+                TextButton(onClick = onDemo) { Text(tr("Демо анимаций", "Animation demo"), color = VoiceInk.Aqua) }
+            }
         }
     }
+}
+
+@Composable
+private fun Secondary(text: String) {
+    Text(text, color = VoiceInk.Muted, fontSize = 13.sp, lineHeight = 18.sp)
+}
+
+@Composable
+private fun VoiceFailure(state: VoiceUi, demo: Boolean, onSettings: (() -> Unit)?) {
+    state.error?.let { Secondary(errorText(it)) }
+    if (demo) return
+    val context = LocalContext.current
+    if (state.error == VoiceError.DENIED && onSettings != null) {
+        TextButton(onClick = onSettings) { Text(tr("Настройки микрофона", "Microphone settings"), color = VoiceInk.Aqua) }
+    } else if (state.route == SpeechRoute.ON_DEVICE && state.id != null &&
+        state.error in listOf(VoiceError.MODEL, VoiceError.UNAVAILABLE, VoiceError.TIMEOUT, VoiceError.CONNECTION) &&
+        remember(context) { VoiceSession.hasSystemSpeech(context) }) {
+        Secondary(SpeechRoute.SYSTEM.label())
+        TextButton(onClick = { VoiceSession.retryWithSystem(context, state.id) }) {
+            Text(tr("Попробовать системную службу", "Try system speech"), color = VoiceInk.Aqua)
+        }
+    }
+}
+
+@Composable
+private fun VoiceStatus(phase: VoicePhase, demo: Boolean, reduced: Boolean, micAvailable: Boolean) {
+    val label = when {
+        !micAvailable && phase == VoicePhase.IDLE -> tr("Голосовой ввод недоступен", "Voice input unavailable")
+        demo && (phase == VoicePhase.IDLE || phase == VoicePhase.RESULT) ->
+            tr("Спросите меня о чём угодно…", "Ask me anything…")
+        else -> voiceStatus(phase)
+    }
+    val enter = remember(phase, reduced) { Animatable(if (reduced || phase == VoicePhase.IDLE) 1f else 0f) }
+    if (!reduced && phase != VoicePhase.IDLE) LaunchedEffect(enter) { enter.animateTo(1f, tween(145)) }
+    val sweep = if (phase == VoicePhase.THINKING && !reduced) {
+        val progress by rememberInfiniteTransition(label = "Thinking").animateFloat(0f, 1f,
+            infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "Thinking highlight")
+        Modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }.drawWithCache {
+            val width = 38.dp.toPx()
+            val highlight = Brush.horizontalGradient(listOf(Color.Transparent, Color.White, Color.Transparent), 0f, width)
+            onDrawWithContent {
+                drawContent()
+                translate(left = progress * (size.width + width) - width) {
+                    drawRect(highlight, size = Size(width, size.height), blendMode = BlendMode.SrcAtop)
+                }
+            }
+        }
+    } else Modifier
+    Text(label, Modifier.testTag("voice-status").semantics { liveRegion = LiveRegionMode.Polite }
+        .graphicsLayer {
+            alpha = enter.value
+            translationY = (1f - enter.value) * 3.dp.toPx()
+        }.then(sweep),
+        color = if (phase == VoicePhase.THINKING || phase == VoicePhase.IDLE) VoiceInk.Muted else VoiceInk.Pearl,
+        fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.Medium)
 }

@@ -13,8 +13,8 @@ android {
         applicationId = "com.akira.island"
         minSdk = 26
         targetSdk = 35
-        versionCode = 53
-        versionName = "1.7.4"
+        versionCode = 54
+        versionName = "1.8.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -71,4 +71,20 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.7.3")
+}
+
+// Opt-in native Android rendering tests. Keep Robolectric out of all device builds and fast unit tests.
+if (providers.gradleProperty("renderChecks").isPresent) {
+    android {
+        testOptions.unitTests.isIncludeAndroidResources = true
+        sourceSets.getByName("test").java.srcDir("src/renderTest/java")
+    }
+    dependencies {
+        testImplementation("org.robolectric:robolectric:4.14.1")
+    }
+    tasks.withType<Test>().configureEach {
+        maxHeapSize = "1600m"
+        systemProperty("island.frames", layout.buildDirectory.dir("render-checks").get().asFile.absolutePath)
+        systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+    }
 }

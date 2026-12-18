@@ -1,5 +1,6 @@
 package com.akira.island.ui
 
+import androidx.compose.runtime.collectAsState
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -132,7 +133,8 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
         setContent {
-            IslandTheme(followSystem = true) {
+            val appearance by SettingsRepo.state.collectAsState()
+            IslandTheme(followSystem = appearance.systemSettingsColors) {
                 AppSystemBars()
                 AppRoot(launcherSettingsRequest)
             }

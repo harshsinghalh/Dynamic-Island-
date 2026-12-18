@@ -23,7 +23,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.safeDrawing
@@ -51,8 +60,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -77,7 +84,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -112,21 +118,34 @@ private fun Modifier.settingsSurface() = clip(SettingsGroupShape)
 
 @Composable
 private fun IslandSwitch(checked: Boolean, enabled: Boolean = true) {
-    Box(Modifier.size(width = 42.dp, height = 26.dp), contentAlignment = Alignment.Center) {
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            enabled = enabled,
-            modifier = Modifier.requiredSize(width = 52.dp, height = 32.dp).scale(0.8f),
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Ui.OnPrimary,
-                checkedTrackColor = Ui.Primary,
-                checkedBorderColor = Ui.Primary,
-                uncheckedThumbColor = Ui.Sub,
-                uncheckedTrackColor = Ui.InactiveTrack,
-                uncheckedBorderColor = Ui.Outline,
-            ),
-        )
+    val palette = Ui
+    val progress = animateFloatAsState(if (checked) 1f else 0f,
+        if (LocalReactions.current) spring(.65f, 610f) else snap(), label = "switch")
+    Canvas(Modifier.size(44.dp, 26.dp)) {
+        val t = progress.value.coerceIn(-.09f, 1.09f)
+        val colorT = t.coerceIn(0f, 1f)
+        val alpha = if (enabled) 1f else .42f
+        val squash = 4f * colorT * (1f - colorT)
+        val r = size.height / 2
+        val x = r + (size.width - size.height) * if (layoutDirection == LayoutDirection.Ltr) t else 1f - t
+        drawRoundRect(lerp(palette.InactiveTrack, palette.Primary, colorT), cornerRadius = CornerRadius(r), alpha = alpha)
+        val dx = 9.dp.toPx() + squash * 4.dp.toPx()
+        val dy = 9.dp.toPx() - squash * 1.dp.toPx()
+        drawRoundRect(lerp(palette.Text, palette.OnPrimary, colorT), Offset(x - dx, r - dy),
+            Size(dx * 2, dy * 2), CornerRadius(dy), alpha = alpha)
+    }
+}
+
+@Composable
+internal fun HomeAction(modifier: Modifier, icon: ImageVector, label: String, onClick: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    Row(modifier.heightIn(min = 52.dp).clickable(source, null, role = Role.Button, onClick = onClick)
+        .islandPress(source, amount = .055f).background(Ui.IconBg, CircleShape)
+        .padding(horizontal = 10.dp, vertical = 9.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, Modifier.size(19.dp), tint = Ui.Primary)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = Ui.Text)
     }
 }
 
@@ -245,15 +264,20 @@ fun SectionHeader(text: String, topSpace: Dp = 16.dp, trailing: (@Composable () 
 @Composable
 internal fun <T> SettingsTabs(values: List<T>, selected: T, title: (T) -> String, onSelect: (T) -> Unit) {
     val palette = Ui
-    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup()) {
+    if (values.isEmpty()) return
+    val index = animateFloatAsState(values.indexOf(selected).coerceAtLeast(0).toFloat(),
+        if (LocalReactions.current) spring(.72f, 495f) else snap(), label = "selection")
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).selectableGroup().drawBehind {
+        val w = size.width / values.size
+        val slot = if (layoutDirection == LayoutDirection.Ltr) index.value else values.lastIndex - index.value
+        val y = size.height - 1.5.dp.toPx()
+        drawLine(palette.Divider, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+        drawLine(palette.Primary, Offset(w * (slot + .1f), y), Offset(w * (slot + .9f), y),
+            3.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+    }) {
         values.forEach { value ->
             val active = value == selected
             Box(Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-                .drawBehind {
-                    val thickness = (if (active) 2.dp else 1.dp).toPx()
-                    val y = size.height - thickness / 2f
-                    drawLine(if (active) palette.Primary else palette.Divider, Offset(0f, y), Offset(size.width, y), thickness)
-                }
                 .selectable(active, role = Role.Tab, onClick = { onSelect(value) })
                 .padding(horizontal = 5.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
                 Text(title(value), color = if (active) Ui.Primary else Ui.Sub, textAlign = TextAlign.Center,
@@ -547,7 +571,12 @@ fun GroupSlider(
             activeTrackColor = Ui.Primary,
             inactiveTrackColor = Ui.InactiveTrack,
         )
+        val source = remember { MutableInteractionSource() }
+        val grabbed = source.collectIsDraggedAsState()
+        val lift = animateFloatAsState(if (grabbed.value && LocalReactions.current) 1f else 0f,
+            if (LocalReactions.current) spring(.62f, 590f) else snap(), label = "thumb")
         Slider(
+            interactionSource = source,
             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).semantics {
                 contentDescription = title
                 stateDescription = label
@@ -564,7 +593,10 @@ fun GroupSlider(
             valueRange = range,
             steps = steps,
             colors = colors,
-            thumb = { Box(Modifier.size(width = 12.dp, height = 17.dp).background(Ui.Primary, CircleShape)) },
+            thumb = { Box(Modifier.size(18.dp).graphicsLayer {
+                scaleX = 1f + lift.value * .21f
+                scaleY = 1f + lift.value * .34f
+            }.background(Ui.Primary, CircleShape)) },
             track = { state -> SliderDefaults.Track(sliderState = state, modifier = Modifier.height(5.dp), colors = colors) },
         )
     }

@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
 import com.akira.island.core.GlassTilt
+import com.akira.island.ui.silk
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import com.akira.island.core.tr
@@ -61,6 +62,7 @@ fun SettingsPreview(
     hiddenLabel: String = tr("Пример скрыт", "Preview hidden"),
     previewKeyguard: Boolean = false,
     replayKey: Int = 0,
+    largePreview: Boolean = false,
 ) {
     val s by SettingsRepo.state.collectAsState()
     val compact = LocalCompactSettings.current
@@ -105,11 +107,13 @@ fun SettingsPreview(
             }
         }
         val previewHeight = when {
+            largePreview -> 300.dp
             previewPlacement -> 148.dp
             card || softPreview -> if (compact) 128.dp else 155.dp
             else -> if (compact) 62.dp else 85.dp
         }
-        Box(Modifier.fillMaxWidth().height(previewHeight), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(previewHeight)
+            .then(if (largePreview) Modifier.clip(RoundedCornerShape(18.dp)).silk().padding(horizontal = 8.dp) else Modifier), contentAlignment = Alignment.Center) {
             // Preview the real dimensions, then scale down only to fit the sample board.
             if (!eventShown || respectVisibility && scene == PreviewScene.IDLE && s.hideIdle) Text(hiddenLabel, color = Ui.Sub, style = MaterialTheme.typography.bodySmall)
             else Layout(content = {

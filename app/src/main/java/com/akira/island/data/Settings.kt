@@ -358,6 +358,8 @@ data class IslandSettings(
     /** Слабая упругость: с сильной остров, как писали в комментариях, слишком «прыгает» */
     val elasticity: Elasticity = Elasticity.LOW,
     val reduceEffects: Boolean = false,
+    val systemSettingsColors: Boolean = false,
+    val sakugaAccents: Boolean = true,
     val voicePalette: String = "RAINBOW",
     val haptics: Boolean = true,
 
@@ -641,7 +643,10 @@ object SettingsRepo {
         featureDiscovery.load(p)
         hadSavedSettings = p.contains(KEY)
         if (!hadSavedSettings) {
-            _state.value = IslandSettings(liquidGlass = true, glassOpacity = 91)
+            _state.value = IslandSettings(liquidGlass = true, glassOpacity = 80,
+                glassBlurStrength = 56, batterySaver = true, durationPercent = 24,
+                autoUpdateCheck = false, // Upstream packages use a different signing certificate.
+                expandedCornerRadius = 30, color = 0xFF090E16, swipeActivities = true)
             p.edit().putBoolean(SETUP_PENDING, true).apply()
         }
         p.getString(KEY, null)?.let { raw ->

@@ -96,7 +96,35 @@ internal fun SetupScreen(onFinish: () -> Unit) {
     val (access, _) = rememberOnResume {
         SetupAccess(Perms.accessibility(context), Perms.notifications(context), Perms.batteryUnrestricted(context))
     }
-    SetupFlow(access, { Perms.openAccessibility(context) }, { Perms.openNotifications(context) },
+    var disclosure by rememberSaveable { mutableStateOf(0) }
+    if (disclosure != 0) {
+        val overlay = disclosure == 1
+        AlertDialog(
+            onDismissRequest = { disclosure = 0 },
+            title = { Text(if (overlay) tr("Спец. возможности", "Accessibility") else
+                tr("Доступ к уведомлениям", "Notification access")) },
+            text = {
+                Text(if (overlay) tr(
+                    "Остров использует эту службу для показа поверх приложений. Она может читать содержимое экрана, например таймеры и суммы оплаты. Для подсказок навигатора служба может делать снимки экрана. Доступ можно отозвать в настройках Android.",
+                    "This service draws the island over other apps. It can read screen content such as timers and payment amounts, and take screenshots for navigation cues. You can revoke access in Android settings.")
+                else tr(
+                    "Остров может читать уведомления, включая текст личных сообщений, для показа событий, управления музыкой и ответов. Доступ можно отозвать в настройках Android.",
+                    "The island can read notifications, including private message text, to show live events, control music and offer replies. You can revoke access in Android settings."))
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    disclosure = 0
+                    if (overlay) Perms.openAccessibility(context) else Perms.openNotifications(context)
+                }) { Text(tr("Открыть настройки", "Open settings")) }
+            },
+            dismissButton = {
+                TextButton(onClick = { disclosure = 0 }) { Text(tr("Отмена", "Cancel")) }
+            },
+        )
+    }
+    SetupFlow(access,
+        { if (access.accessibility) Perms.openAccessibility(context) else disclosure = 1 },
+        { if (access.notifications) Perms.openNotifications(context) else disclosure = 2 },
         { Perms.openBattery(context) }, { Perms.openAppDetails(context) }, onFinish)
 }
 
@@ -135,13 +163,8 @@ internal fun SetupFlow(
     }
 
     val palette = Ui
+    val animate = com.akira.island.ui.LocalReactions.current
     Box(Modifier.fillMaxSize().background(palette.Bg)) {
-        Canvas(Modifier.matchParentSize()) {
-            drawRect(Brush.radialGradient(listOf(palette.PreviewStart, Color.Transparent),
-                center = Offset(size.width * 0.94f, 0f), radius = size.width * 0.95f))
-            drawRect(Brush.radialGradient(listOf(palette.PreviewEnd, Color.Transparent),
-                center = Offset(size.width * 0.09f, size.height), radius = size.width * 0.96f))
-        }
         Column(
             Modifier.fillMaxHeight().fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 22.dp),
@@ -152,23 +175,25 @@ internal fun SetupFlow(
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, tr("Назад", "Back"), tint = Ui.Text)
                     }
                 }
-                Text(
-                    if (step == SetupStep.READY) "Dynamic Island" else trf("Шаг {0} из 3", "Step {0} of 3", step.ordinal + 1),
-                    color = Ui.Sub, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold,
+                Text("Dynamic Island", modifier = Modifier.weight(1f), color = Ui.Text,
+                    fontSize = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.6).sp)
+                if (step != SetupStep.READY) Text(
+                    trf("Шаг {0} из 3", "Step {0} of 3", step.ordinal + 1),
+                    color = Ui.Sub, style = MaterialTheme.typography.labelMedium,
                 )
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 repeat(3) { index ->
                     val tint by animateColorAsState(if (index <= step.ordinal) Ui.Primary else Ui.IconBg,
                         tween(240), label = "setup progress")
-                    Box(Modifier.weight(1f).height(4.dp).background(tint, CircleShape))
+                    Box(Modifier.weight(1f).height(3.dp).background(tint, CircleShape))
                 }
             }
             AnimatedContent(
                 targetState = step,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 transitionSpec = {
-                    val direction = if (targetState.ordinal > initialState.ordinal) 1 else -1
+                    val direction = if (!animate) 0 else if (targetState.ordinal > initialState.ordinal) 1 else -1
                     (fadeIn(tween(220)) + slideInHorizontally(tween(240)) { direction * it / 10 }) togetherWith
                         (fadeOut(tween(130)) + slideOutHorizontally(tween(190)) { -direction * it / 12 })
                 },
@@ -182,14 +207,19 @@ internal fun SetupFlow(
                     ) {
                         when (current) {
                             SetupStep.ACCESS -> {
-                                SetupEmblem(Icons.Rounded.Notifications)
-                                SetupTitle(tr("Разрешения", "Permissions"),
-                                    tr("Разрешите показывать остров поверх приложений и получать события из уведомлений.",
-                                        "Allow the island to appear over apps and receive events from notifications."))
+                                com.akira.island.ui.VoiceShowcase()
+                                Column(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    Text(tr("Настройте остров", "Set up your island"), color = Ui.Text,
+                                        fontSize = 24.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.5).sp)
+                                    Text(tr("Включите два разрешения, чтобы видеть события поверх приложений.",
+                                        "Enable the first two permissions to see live updates over your apps."),
+                                        color = Ui.Sub, style = MaterialTheme.typography.bodyMedium)
+                                }
                                 Group {
                                     PermissionRow(Pos.First, Icons.Rounded.AccessibilityNew,
                                         tr("Спец. возможности", "Accessibility"),
-                                        tr("Показывает остров поверх приложений", "Shows the island over apps"),
+                                        tr("Показывает остров поверх приложений", "Shows the overlay and reads screen events"),
                                         access.accessibility, openAccessibility)
                                     PermissionRow(Pos.Middle, Icons.Rounded.Notifications,
                                         tr("Доступ к уведомлениям", "Notification access"),
@@ -198,7 +228,7 @@ internal fun SetupFlow(
                                     PermissionRow(Pos.Last, Icons.Rounded.BatterySaver,
                                         tr("Работа в фоне", "Background use"),
                                         tr("Необязательно · помогает, если система закрывает остров",
-                                            "Optional · helps if Android closes the island"),
+                                            "Optional · Keeps the island available"),
                                         access.battery, openBattery)
                                 }
                                 if (!access.ready && Build.VERSION.SDK_INT >= 33) TextButton(onClick = { showHelp = true }) {
@@ -261,7 +291,7 @@ private fun SetupTitle(title: String, text: String) {
 @Composable
 private fun SetupEmblem(icon: ImageVector) {
     val palette = Ui
-    val disc = if (palette.isLight) palette.ValueBg else Color(0xFF243631)
+    val disc = palette.ValueBg
     Box(Modifier.size(104.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.matchParentSize()) {
             drawCircle(Brush.radialGradient(listOf(palette.Primary.copy(alpha = 0.28f), Color.Transparent)))
@@ -281,7 +311,7 @@ private fun PermissionRow(
     open: () -> Unit,
 ) {
     val status = if (granted) tr("Разрешено", "Granted") else tr("Открыть настройки", "Open settings")
-    GroupItem(position, icon, title, subtitle, color = Tile.Teal, onClick = open) {
+    GroupItem(position, icon, title, subtitle, color = Ui.Primary, onClick = open) {
         Box(Modifier.size(32.dp).background(if (granted) Ui.Primary.copy(alpha = 0.16f) else Ui.IconBg,
             CircleShape).semantics { contentDescription = status }, contentAlignment = Alignment.Center) {
             if (granted) Icon(Icons.Rounded.Check, null, tint = Ui.Primary, modifier = Modifier.size(22.dp))

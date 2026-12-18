@@ -107,6 +107,18 @@
         </activity>
 
         <activity
+            android:name=".pocket.PocketActivity"
+            android:label="@string/pocket_label"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <activity
             android:name=".voice.VoiceDemoActivity"
             android:exported="false"
             android:theme="@style/Theme.Island" />

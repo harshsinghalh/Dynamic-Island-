@@ -46,6 +46,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Bookmarks
+import com.akira.island.island.PreviewScene
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -147,7 +152,18 @@ fun HomeScreen(open: (Screen) -> Unit) {
     val missing = perms.missing
 
     Page(tr("Динамический остров", "Dynamic Island")) {
-        IslandPreview()
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        var scene by rememberSaveable { mutableStateOf(PreviewScene.MUSIC) }
+        SettingsPreview(card = expanded, scene = scene, onScene = { scene = it },
+            onExpand = { expanded = !expanded })
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.akira.island.ui.HomeAction(Modifier.weight(1f), Icons.Rounded.Bookmarks, tr("Карман", "Pocket")) {
+                com.akira.island.pocket.launchPocket(context)
+            }
+            com.akira.island.ui.HomeAction(Modifier.weight(1f), Icons.Rounded.GraphicEq, tr("Демо голоса", "Voice preview")) {
+                context.startActivity(Intent(context, com.akira.island.voice.VoiceDemoActivity::class.java))
+            }
+        }
         UpdateSection()
 
         // Без службы спец. возможностей острова нет вовсе — это первый шаг

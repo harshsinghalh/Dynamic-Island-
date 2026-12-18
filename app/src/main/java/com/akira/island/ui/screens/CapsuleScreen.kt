@@ -3,6 +3,7 @@ package com.akira.island.ui.screens
 import com.akira.island.island.PreviewScene
 import androidx.compose.runtime.saveable.rememberSaveable
 
+import androidx.compose.material.icons.rounded.AutoAwesome
 import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -101,6 +102,14 @@ fun CapsuleScreen(open: (Screen) -> Unit) {
     val s by SettingsRepo.state.collectAsState()
     Page(tr("Оформление", "Appearance"), action = { SettingsSearchAction(open) }) {
         IslandPreview()
+        Group {
+            GroupToggle(Pos.First, Icons.Rounded.AutoAwesome, tr("Акценты Sakuga", "Sakuga accents"),
+                tr("Блики и упругие отклики при касании", "Glints and elastic feedback on touch"),
+                s.sakugaAccents, color = Tile.Teal) { enabled -> SettingsRepo.update { copy(sakugaAccents = enabled) } }
+            GroupToggle(Pos.Last, Icons.Rounded.Palette, tr("Цвета системы", "System colors"),
+                tr("Палитра Android в настройках", "Use the Android palette in settings"),
+                s.systemSettingsColors, color = Tile.Blue) { enabled -> SettingsRepo.update { copy(systemSettingsColors = enabled) } }
+        }
 
         SectionHeader(tr("Положение и размер", "Position and size"))
         Group {

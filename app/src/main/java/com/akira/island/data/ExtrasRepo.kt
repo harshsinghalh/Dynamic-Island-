@@ -43,6 +43,9 @@ object ExtrasRepo {
     fun init(context: Context) {
         if (prefs != null) return
         prefs = context.applicationContext.getSharedPreferences("island_extras", Context.MODE_PRIVATE)
+        if (!SettingsRepo.hadSavedSettings && prefs?.contains("settings") == false) {
+            update { copy(briefEnabled = true, controls = true) }
+        }
         prefs?.getString("settings", null)?.let { raw ->
             runCatching { json.decodeFromString<ExtraSettings>(raw) }.onSuccess { state.value = it }
         }

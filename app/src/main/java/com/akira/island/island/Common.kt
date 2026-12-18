@@ -25,8 +25,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.animation.core.animateFloatAsState
+import com.akira.island.ui.islandPress
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -101,7 +100,8 @@ import kotlinx.coroutines.launch
 
 /** Анимация формы острова по настройкам «Стиль раскрытия», «Длительность» и «Упругость». */
 fun <T> islandSpec(s: IslandSettings, settle: Boolean = false): FiniteAnimationSpec<T> {
-    val damping = if (settle || s.notch || s.reduceEffects) 1f else s.elasticity.damping
+    if (s.reduceEffects) return snap()
+    val damping = if (settle || s.notch) 1f else s.elasticity.damping
     return when (s.expandStyle) {
         ExpandStyle.INSTANT -> snap()
         ExpandStyle.SOFT -> softExpansionSpec(s)
@@ -399,20 +399,12 @@ fun RoundButton(
     val haptic = rememberHaptic()
     // Кнопка чуть проседает под пальцем, как на iPhone
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val scale by animateFloatAsState(if (pressed && !reduced) 0.88f else 1f,
-        if (reduced) androidx.compose.animation.core.snap() else spring(dampingRatio = 0.5f, stiffness = 600f),
-        label = "press")
     Box(
-        modifier
-            .size(size)
-            .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
-            }
+        modifier.size(size)
+            .clickable(interaction, indication = null, onClickLabel = label, role = Role.Button) { haptic(); onClick() }
+            .islandPress(interaction, reduced)
             .clip(CircleShape)
-            .background(controlTint(bg))
-            .clickable(interaction, indication = null, onClickLabel = label, role = Role.Button) { haptic(); onClick() },
+            .background(controlTint(bg)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, label, tint = controlTint(fg), modifier = Modifier.size(size * iconScale).graphicsLayer { rotationZ = iconRotation })
@@ -430,11 +422,12 @@ fun PillButton(
     onClick: () -> Unit,
 ) {
     val haptic = rememberHaptic()
+    val interaction = remember { MutableInteractionSource() }
     Row(
-        modifier
+        modifier.clickable(interaction, indication = null, role = Role.Button) { haptic(); onClick() }
+            .islandPress(interaction, amount = .055f)
             .clip(CircleShape)
             .background(controlTint(bg))
-            .clickable { haptic(); onClick() }
             .padding(horizontal = if (compact) 11.dp else 14.dp, vertical = if (compact) 8.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

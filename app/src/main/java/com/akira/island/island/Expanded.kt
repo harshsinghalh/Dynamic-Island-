@@ -2,15 +2,13 @@
 
 package com.akira.island.island
 
-import androidx.compose.ui.layout.onSizeChanged
-import com.akira.island.data.VinylStyle
-import com.akira.island.data.PlayerStyle
-import androidx.compose.ui.platform.testTag
-
 import android.content.Context
 import android.media.AudioManager
-import android.text.format.DateFormat
 import android.os.SystemClock
+import android.text.format.DateFormat
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -19,51 +17,24 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
-import com.akira.island.service.SPOTIFY_PACKAGE
-import com.akira.island.service.NotifListener
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.animation.core.Animatable
-import kotlinx.coroutines.launch
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
-import kotlin.math.abs
-import kotlin.math.sin
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -71,97 +42,130 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DoNotDisturbOn
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.HeartBroken
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Screenshot
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.SpeakerGroup
-import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material3.Icon
-import androidx.compose.runtime.State
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
-import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.akira.island.core.BatteryInfo
 import com.akira.island.core.CallInfo
 import com.akira.island.core.ChronoInfo
-import com.akira.island.core.RecordingKind
 import com.akira.island.core.Controls
+import com.akira.island.core.InboxItem
 import com.akira.island.core.IslandBus
 import com.akira.island.core.Lang
 import com.akira.island.core.LiveInfo
 import com.akira.island.core.Lyrics
 import com.akira.island.core.LyricsStatus
 import com.akira.island.core.MediaInfo
-import com.akira.island.core.PlayerAction
 import com.akira.island.core.ProgressInfo
+import com.akira.island.core.RecordingKind
 import com.akira.island.core.StopwatchState
-import com.akira.island.core.Tints
 import com.akira.island.core.TimerState
+import com.akira.island.core.Tints
 import com.akira.island.core.TorchState
 import com.akira.island.core.formatDuration
 import com.akira.island.core.tr
 import com.akira.island.core.trf
-import com.akira.island.core.InboxItem
+import com.akira.island.data.ExtraSettings
+import com.akira.island.data.ExtrasRepo
 import com.akira.island.data.IslandSettings
-import com.akira.island.service.Inbox
+import com.akira.island.data.PlayerStyle
 import com.akira.island.data.QuickAction
 import com.akira.island.data.SettingsRepo
+import com.akira.island.data.VinylStyle
 import com.akira.island.service.ClockApps
 import com.akira.island.service.ClockControl
 import com.akira.island.service.ClockScreenReader
-import java.text.SimpleDateFormat
-import java.util.Date
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.ui.semantics.Role
+import com.akira.island.service.Inbox
+import com.akira.island.service.NotifListener
+import com.akira.island.service.SPOTIFY_PACKAGE
+import com.akira.island.service.StepRepo
+import com.akira.island.ui.LocalReactions
 import com.akira.island.voice.VoiceDemoActivity
 import com.akira.island.voice.VoicePalette
 import com.akira.island.voice.VoicePanel
 import com.akira.island.voice.VoiceSession
 import com.akira.island.voice.rememberReducedIslandMotion
+import java.text.SimpleDateFormat
+import java.util.Date
+import kotlin.math.abs
+import kotlin.math.sin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val Dim = Color.White.copy(alpha = 0.55f)
 
 @Composable
 fun ExpandedContent(act: Act, s: IslandSettings, lyrics: Lyrics?, battery: BatteryInfo, width: Dp, sideCamera: Boolean = false) {
-    IslandTextTheme(s) { ExpandedContentBody(act, s, lyrics, battery, width, sideCamera) }
+    val reduced = rememberReducedIslandMotion(s.reduceEffects)
+    val effective = remember(s, reduced) { if (reduced && !s.reduceEffects) s.copy(reduceEffects = true) else s }
+    CompositionLocalProvider(LocalReactions provides (LocalReactions.current && !reduced && s.sakugaAccents)) {
+        IslandTextTheme(effective) { ExpandedContentBody(act, effective, lyrics, battery, width, sideCamera) }
+    }
 }
 
 @Composable
@@ -173,8 +177,14 @@ private fun ExpandedContentBody(act: Act, s: IslandSettings, lyrics: Lyrics?, ba
     }
     // Сверху — полоса камеры: содержимое начинается ниже выреза, чтобы он ничего не закрывал.
     // Само содержимое — крупнее или мельче по «Размеру содержимого»
+    // Leave enough width for the three 48dp voice actions plus their inner inset.
+    val scaledRow = 157.dp * (s.contentScale.coerceIn(70, 130) / 100f)
+    val gutter = when (act) {
+        Act.Idle, is Act.ChargingA, is Act.MediaA -> ((width - scaledRow) / 2).coerceIn(6.dp, if (width < 260.dp) 14.dp else 22.dp)
+        else -> 22.dp
+    }
     Box(Modifier.width(width).heightIn(max = s.expandedMaxHeight.dp)
-        .padding(start = 22.dp, end = 22.dp, top = if (sideCamera) 16.dp else cameraInset(s), bottom = 20.dp)) {
+        .padding(start = gutter, end = gutter, top = if (sideCamera) 16.dp else cameraInset(s), bottom = 20.dp)) {
         Scaled(s.contentScale) {
             when (act) {
                 is Act.HotspotA -> HotspotDetails(act.status)
@@ -280,51 +290,55 @@ private fun ago(ms: Long): String {
     }
 }
 
-/**
- * Плеер — как в ролике: обложка 60, название 18 и исполнитель, справа волна; строка текста песни
- * заливается белым по мере пения; время по краям тонкой полосы и три кнопки посередине.
- */
+/** The art, title and transport are independent of the playback and scrub clocks. */
 @Composable
 private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, battery: BatteryInfo) {
     val context = LocalContext.current
-    val secondaryText = if (s.playerGradient) Color.White.copy(alpha = 0.80f) else Tints.Gray
-    Column {
+    val preview = LocalIslandPreview.current
+    val secondaryText = when {
+        s.textColorEnabled -> Tints.Gray
+        s.playerGradient -> Color.White.copy(alpha = .82f)
+        else -> ShelfSecondary
+    }
+    val scroll = key(m.pkg, m.key) { rememberScrollState() }
+    Column(Modifier.fillMaxWidth().verticalScroll(scroll, enabled = scroll.maxValue > 0)) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val narrow = maxWidth < 260.dp
-            Column {
-                if (narrow && s.showPlayerBattery && battery.level in 0..100) {
-                    Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.End) {
-                        PlayerBattery(battery, percentOnly = false)
-                    }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    PlayerArt(m, s, Modifier.size(if (narrow) 48.dp else 56.dp)
-                        .clickable(onClickLabel = tr("Открыть плеер", "Open player")) { Controls.openApp(context, m.pkg) })
-                    Spacer(Modifier.width(if (narrow) 8.dp else 14.dp))
-                    Column(Modifier.weight(1f)) {
-                        val titleFit = rememberMarqueeOverflow(m.title)
-                        Text(m.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold.island, maxLines = 1,
-                            onTextLayout = titleFit.onTextLayout, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.marqueeFade(titleFit).then(if (s.reduceEffects) Modifier
-                                else Modifier.basicMarquee(iterations = Int.MAX_VALUE)))
-                        if (m.artist.isNotBlank()) {
-                            Spacer(Modifier.height(3.dp))
-                            Text(m.artist, color = secondaryText, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                    }
-                    Spacer(Modifier.width(if (narrow) 6.dp else 10.dp))
-                    Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (!narrow && s.showPlayerBattery && battery.level in 0..100) {
-                            PlayerBattery(battery, percentOnly = false)
-                        }
-                        PlayerIndicator(m, s, Modifier.size(if (narrow) 20.dp else 30.dp, 24.dp))
-                    }
+            val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val stack = maxWidth < 186.dp * scale
+            val narrow = maxWidth < 260.dp * scale
+            val label = tr("Открыть плеер", "Open player")
+            val art: @Composable () -> Unit = {
+                PlayerArt(m, s, Modifier.size(if (narrow) 48.dp else 56.dp)
+                    .semantics { contentDescription = label }
+                    .clickable(enabled = !preview, role = Role.Button, onClickLabel = label) { Controls.openApp(context, m.pkg) })
+            }
+            val titles: @Composable (Modifier) -> Unit = { modifier ->
+                Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(m.title, color = Color.White, fontSize = 17.sp, lineHeight = 21.sp,
+                        fontWeight = FontWeight.SemiBold.island, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (m.artist.isNotBlank()) Text(m.artist, color = secondaryText, fontSize = 14.sp,
+                        lineHeight = 18.sp, maxLines = if (stack) 2 else 1, overflow = TextOverflow.Ellipsis)
                 }
             }
+            val status: @Composable () -> Unit = {
+                Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (s.showPlayerBattery && battery.level in 0..100) PlayerBattery(battery, percentOnly = false)
+                    PlayerIndicator(m, s, Modifier.size(if (narrow) 22.dp else 28.dp, 22.dp))
+                }
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(if (narrow) 7.dp else 11.dp)) {
+                    art()
+                    if (stack) Spacer(Modifier.weight(1f)) else titles(Modifier.weight(1f))
+                    status()
+                }
+                if (stack) titles(Modifier.fillMaxWidth())
+            }
         }
-
         MediaTimeline(m, s, lyrics, secondaryText)
-        MediaControls(m, s.playerGradient)
+        if (m.durationMs <= 0) Spacer(Modifier.height(10.dp))
+        MediaControls(m, s)
     }
 }
 
@@ -333,7 +347,13 @@ private fun MediaExpanded(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, batt
 private fun MediaTimeline(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, secondaryText: Color) {
     val clock = rememberNowState(if (s.reduceEffects) 1_000 else 100, active = m.playing)
     MediaLyrics(m, s, lyrics, clock)
-    if (m.durationMs > 0) MediaSeek(m, clock, secondaryText, s)
+    if (m.durationMs > 0 && (m.hasPlaybackPosition || m.canSeek)) {
+        // Most players only expose the token through the active controller.
+        val token = Controls.mediaController?.takeIf { it.packageName == m.pkg }?.sessionToken
+        key(m.pkg, m.key, token, m.sessionToken, m.durationMs, m.canSeek) {
+            MediaSeek(m, clock, secondaryText, s, token)
+        }
+    }
 }
 
 @Composable
@@ -346,34 +366,109 @@ private fun MediaLyrics(m: MediaInfo, s: IslandSettings, lyrics: Lyrics?, clock:
     } else if (s.lyricsEnabled && status?.first == m.key) {
         Spacer(Modifier.height(12.dp))
         Text(if (status?.second == LyricsStatus.LOADING) tr("Ищу текст песни…", "Looking for lyrics…") else tr("Текст песни не найден", "No lyrics found"),
-            color = Color.White.copy(alpha = 0.35f), fontSize = 13.sp)
+            color = ShelfSecondary, fontSize = 13.sp)
     }
 }
 
 @Composable
-private fun MediaSeek(m: MediaInfo, clock: State<Long>, secondaryText: Color, s: IslandSettings) {
+private fun MediaSeek(
+    m: MediaInfo, clock: State<Long>, secondaryText: Color, s: IslandSettings,
+    controllerToken: android.media.session.MediaSession.Token?,
+) {
+    val preview = LocalIslandPreview.current
     val waves = s.playerStyle == PlayerStyle.WAVES
-    val waveTime = rememberFxClock(waves && m.playing && !s.reduceEffects)
-    val pos = m.positionAt(rememberNow(1_000, active = m.playing))
-    // Время по краям полосы, как на iPhone и в ролике
-    Spacer(Modifier.height(14.dp))
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(formatDuration(pos), color = secondaryText, fontSize = 11.sp, style = Digits.copy(fontWeight = FontWeight.Normal.island),
-            maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 34.dp))
-        SeekBar(
-            fraction = { m.positionAt(clock.value).toFloat() / m.durationMs },
-            accessibleFraction = (pos.toFloat() / m.durationMs).coerceIn(0f, 1f),
-            color = if (waves) androidx.compose.ui.graphics.lerp(m.accent, Color.White, 0.4f) else Color.White,
-            enabled = m.canSeek,
-            waveTime = if (waves) waveTime else null,
-            onSeek = { f -> Controls.seekTo((f * m.durationMs).toLong(), m.pkg) },
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            "−" + formatDuration(m.durationMs - pos),
-            color = secondaryText, fontSize = 11.sp, style = Digits.copy(fontWeight = FontWeight.Normal.island), textAlign = TextAlign.End,
-            maxLines = 1, softWrap = false, modifier = Modifier.widthIn(min = 38.dp),
-        )
+    val waveTime = rememberFxClock(waves && m.playing && m.hasPlaybackPosition && !s.reduceEffects)
+    val duration = m.durationMs
+    val pos = if (m.hasPlaybackPosition) m.positionAt(rememberNow(1_000, active = m.playing)) else 0L
+    var scrub by remember { mutableStateOf<Long?>(null) }
+    var pending by remember { mutableStateOf<Long?>(null) }
+    // Keep the target visible across stale playback callbacks, but let a player
+    // which rejected the seek take over again after a short, bounded interval.
+    LaunchedEffect(pending) {
+        if (pending != null) {
+            delay(850)
+            pending = null
+        }
+    }
+    LaunchedEffect(m.positionTime, m.positionMs, pending) {
+        pending?.let { if (abs(m.positionAt(SystemClock.elapsedRealtime()) - it) < 750) pending = null }
+    }
+    val target = scrub ?: pending
+    val shown = target ?: pos
+    val unknown = !m.hasPlaybackPosition && target == null
+    val timeStyle = Digits.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium.island)
+    val measurer = rememberTextMeasurer()
+    val stampWidth = remember(measurer, timeStyle, duration) {
+        measurer.measure("−" + formatDuration(duration), timeStyle, maxLines = 1).size.width
+    }
+    val width = with(LocalDensity.current) { stampWidth.toDp() + 3.dp }
+    val tint = if (waves) androidx.compose.ui.graphics.lerp(m.accent, ShelfInk, .48f) else ShelfAccent
+    val label = tr("Позиция воспроизведения", "Playback position")
+    val description = if (unknown) tr("Позиция неизвестна", "Position unknown")
+        else trf("{0} из {1}", "{0} of {1}", formatDuration(shown), formatDuration(duration))
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp)) {
+        val track: @Composable (Modifier) -> Unit = { modifier ->
+            if ((preview || !m.canSeek) && !waves) {
+                // Keep a readable progress indicator in previews and on non-seekable sessions.
+                // It has no drag detector and its semantics expose no seek action.
+                Box(modifier.height(48.dp).testTag("player-seek").semantics {
+                    contentDescription = label
+                    stateDescription = description
+                    progressBarRangeInfo = ProgressBarRangeInfo((shown.toFloat() / duration).coerceIn(0f, 1f), 0f..1f)
+                }.padding(horizontal = 9.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+                        .background(ShelfInk.copy(alpha = .28f)).drawBehind {
+                            val at = target ?: if (m.hasPlaybackPosition) m.positionAt(clock.value) else 0L
+                            val w = size.width * (at.toFloat() / duration).coerceIn(0f, 1f)
+                            val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) size.width - w else 0f
+                            drawRect(tint, androidx.compose.ui.geometry.Offset(left, 0f), androidx.compose.ui.geometry.Size(w, size.height))
+                        })
+                }
+            } else ShelfSlider(label, description, shown.toFloat() / duration, enabled = m.canSeek && !preview,
+                reduced = !LocalReactions.current, modifier = modifier.testTag("player-seek"),
+                color = tint, waveTime = if (waves) waveTime else null,
+                increment = (5_000f / duration).coerceAtMost(.1f),
+                liveFraction = { (target ?: if (m.hasPlaybackPosition) m.positionAt(clock.value) else 0L).toFloat() / duration },
+                onPreview = { scrub = (it.toDouble() * duration).toLong() },
+                onCancel = { scrub = null },
+                onCommit = { fraction ->
+                    scrub = null
+                    val current = IslandBus.media.value
+                    if (current?.key == m.key && current.pkg == m.pkg && current.canSeek &&
+                        current.sessionToken == m.sessionToken && current.durationMs == duration &&
+                        controllerToken != null && Controls.mediaController?.sessionToken == controllerToken &&
+                        (m.sessionToken == null || controllerToken == m.sessionToken)) {
+                        val seek = (fraction.toDouble() * duration).toLong().coerceIn(0, duration)
+                        pending = seek
+                        Controls.seekTo(seek, m.pkg)
+                    }
+                })
+        }
+        val elapsed: @Composable (Modifier) -> Unit = { modifier ->
+            Text(if (unknown) "–:––" else formatDuration(shown), modifier, color = if (target == null) secondaryText else ShelfInk,
+                style = timeStyle, maxLines = 1, softWrap = false)
+        }
+        val remaining: @Composable (Modifier) -> Unit = { modifier ->
+            Text(if (unknown) formatDuration(duration) else "−" + formatDuration(duration - shown), modifier, color = secondaryText,
+                style = timeStyle, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+        }
+        if (maxWidth >= width * 2 + 112.dp) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                elapsed(Modifier.width(width))
+                track(Modifier.weight(1f))
+                remaining(Modifier.width(width))
+            }
+        } else Column {
+            track(Modifier.fillMaxWidth())
+            if (this@BoxWithConstraints.maxWidth >= width * 2) Row(Modifier.fillMaxWidth()) {
+                elapsed(Modifier.weight(1f))
+                remaining(Modifier.weight(1f))
+            } else {
+                elapsed(Modifier.fillMaxWidth())
+                remaining(Modifier.fillMaxWidth())
+            }
+            Spacer(Modifier.height(6.dp))
+        }
     }
 }
 
@@ -382,53 +477,62 @@ private fun MediaSeek(m: MediaInfo, clock: State<Long>, secondaryText: Color, s:
  * а кнопки при этом не перерисовываются.
  */
 @Composable
-private fun MediaControls(media: MediaInfo, gradient: Boolean) {
+private fun MediaControls(media: MediaInfo, s: IslandSettings) {
     val context = LocalContext.current
     val pause = media.playing || media.loading
-    val controlDim = if (gradient) Color.White.copy(alpha = 0.78f) else Dim
+    val controlDim = if (s.playerGradient) Color.White.copy(alpha = .82f) else ShelfSecondary
     val spotify = media.pkg == SPOTIFY_PACKAGE
     val spotifyLocked = spotify && IslandBus.locked.collectAsState().value
     val ratings: @Composable () -> Unit = {
         media.like?.takeUnless { spotifyLocked }?.let { a ->
-            RoundButton(if (a.on) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, size = 30.dp, bg = Color.Transparent,
-                fg = if (a.on) Tints.Red else controlDim, iconScale = 0.66f,
+            RoundButton(if (a.on) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, size = 48.dp, reduced = s.reduceEffects, bg = Color.Transparent,
+                fg = if (a.on) Tints.Red else controlDim, iconScale = .44f,
                 label = if (a.on) tr("Убрать отметку «Нравится»", "Unlike") else tr("Нравится", "Like")) {
                 Controls.playerAction(context, a, media)
             }
         }
         if (spotify && !spotifyLocked && media.like == null) {
-            RoundButton(Icons.Rounded.FavoriteBorder, size = 30.dp, bg = Color.Transparent, fg = controlDim,
-                iconScale = 0.66f, label = tr("Открыть Spotify, чтобы сохранить трек", "Open Spotify to save the track")) {
+            RoundButton(Icons.Rounded.FavoriteBorder, size = 48.dp, reduced = s.reduceEffects, bg = Color.Transparent, fg = controlDim,
+                iconScale = .44f, label = tr("Открыть Spotify, чтобы сохранить трек", "Open Spotify to save the track")) {
                 Controls.openSpotifyForSaving(context, media)
             }
         }
         media.dislike?.let { a ->
-            RoundButton(Icons.Rounded.HeartBroken, size = 30.dp, bg = Color.Transparent, fg = controlDim, iconScale = 0.62f, label = tr("Не нравится", "Dislike")) {
+            RoundButton(Icons.Rounded.HeartBroken, size = 48.dp, reduced = s.reduceEffects, bg = Color.Transparent, fg = controlDim, iconScale = .42f, label = tr("Не нравится", "Dislike")) {
                 Controls.playerAction(context, a, media)
             }
         }
     }
     val output: @Composable () -> Unit = {
-        RoundButton(Icons.Rounded.SpeakerGroup, size = 36.dp, bg = Color.Transparent, fg = controlDim,
-            iconScale = 0.6f, label = tr("Вывод звука", "Audio output")) { Controls.openOutput(context) }
+        RoundButton(Icons.Rounded.SpeakerGroup, size = 48.dp, reduced = s.reduceEffects, bg = Color.Transparent, fg = controlDim,
+            iconScale = .46f, label = tr("Вывод звука", "Audio output")) { Controls.openOutput(context) }
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val narrow = maxWidth < 260.dp
+        val hasLike = !spotifyLocked && (spotify || media.like != null)
+        val ratingCount = (if (hasLike) 1 else 0) + (if (media.dislike != null) 1 else 0)
+        val singleRow = if (ratingCount > 1) 336.dp else 240.dp
+        val separate = maxWidth < singleRow
+        val gap = ((maxWidth - if (separate) 144.dp else singleRow) / 4).coerceIn(0.dp, 12.dp)
         val transport: @Composable () -> Unit = {
-            Row(horizontalArrangement = Arrangement.spacedBy(if (narrow) 8.dp else 18.dp), verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Icons.Rounded.SkipPrevious, size = if (narrow) 36.dp else 44.dp,
-                    bg = Color.Transparent, iconScale = 0.74f, label = tr("Предыдущий трек", "Previous track")) { Controls.prev(media.pkg) }
-                RoundButton(if (pause) Ios.pause else Ios.play, size = if (narrow) 44.dp else 48.dp,
-                    bg = if (gradient) Color.White.copy(alpha = 0.14f) else Color.Transparent, iconScale = 0.62f,
+            Row(Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(gap), verticalAlignment = Alignment.CenterVertically) {
+                RoundButton(Icons.Rounded.SkipPrevious, size = 48.dp, bg = Color.Transparent,
+                    fg = ShelfInk, iconScale = .61f, reduced = s.reduceEffects,
+                    label = tr("Предыдущий трек", "Previous track")) { Controls.prev(media.pkg) }
+                RoundButton(if (pause) Ios.pause else Ios.play, size = 48.dp, bg = ShelfInk,
+                    fg = Color(0xFF131A21), iconScale = .51f, reduced = s.reduceEffects,
                     label = if (pause) tr("Приостановить", "Pause") else tr("Воспроизвести", "Play")) { Controls.playPause(media.pkg) }
-                RoundButton(Icons.Rounded.SkipNext, size = if (narrow) 36.dp else 44.dp,
-                    bg = Color.Transparent, iconScale = 0.74f, label = tr("Следующий трек", "Next track")) { Controls.next(media.pkg) }
+                RoundButton(Icons.Rounded.SkipNext, size = 48.dp, bg = Color.Transparent,
+                    fg = ShelfInk, iconScale = .61f, reduced = s.reduceEffects,
+                    label = tr("Следующий трек", "Next track")) { Controls.next(media.pkg) }
             }
         }
-        if (narrow) Column(Modifier.fillMaxWidth()) {
+        if (separate) Column(Modifier.fillMaxWidth()) {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { transport() }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                ratings(); Spacer(Modifier.weight(1f)); output()
+                ratings()
+                Spacer(Modifier.weight(1f))
+                output()
             }
         } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) { ratings() }
@@ -502,66 +606,6 @@ private fun KaraokeLine(lyrics: Lyrics, pos: Long, s: IslandSettings, playing: B
     }
 }
 
-@Composable
-private fun SeekBar(
-    fraction: () -> Float,
-    accessibleFraction: Float,
-    color: Color,
-    enabled: Boolean,
-    onSeek: (Float) -> Unit,
-    modifier: Modifier = Modifier,
-    waveTime: State<Long>? = null,
-) {
-    var drag by remember { mutableStateOf<Float?>(null) }
-    val seek by rememberUpdatedState(onSeek)
-    val dragging by remember { derivedStateOf { drag != null } }
-    val thick by animateDpAsState(if (dragging) 9.dp else 5.dp, label = "thick")
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(22.dp)
-            .semantics {
-                contentDescription = tr("Позиция воспроизведения", "Playback position")
-                progressBarRangeInfo = ProgressBarRangeInfo(accessibleFraction, 0f..1f)
-                if (enabled) setProgress { value ->
-                    seek(value.coerceIn(0f, 1f))
-                    true
-                }
-            }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragStart = { o -> drag = (o.x / size.width).coerceIn(0f, 1f) },
-                    onDragEnd = {
-                        drag?.let(seek)
-                        drag = null
-                    },
-                    onDragCancel = { drag = null },
-                ) { change, _ ->
-                    change.consume()
-                    drag = (change.position.x / size.width).coerceIn(0f, 1f)
-                }
-            }
-            .pointerInput(enabled) {
-                if (!enabled) return@pointerInput
-                detectTapGestures { o -> seek((o.x / size.width).coerceIn(0f, 1f)) }
-            },
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Box(Modifier.fillMaxWidth().height(if (waveTime != null) 16.dp else thick).drawBehind {
-            val shown = (drag ?: fraction()).coerceIn(0f, 1f)
-            if (waveTime != null) {
-                drawPlayerWave(shown, if (enabled) color else color.copy(alpha = 0.55f), dragging, waveTime.value)
-                return@drawBehind
-            }
-            val radius = CornerRadius(size.height / 2)
-            drawRoundRect(Color.White.copy(alpha = 0.2f), cornerRadius = radius)
-            if (shown > 0f) drawRoundRect(if (enabled) color else color.copy(alpha = 0.6f),
-                size = Size(size.width * shown, size.height), cornerRadius = radius)
-        })
-    }
-}
-
 /** A countdown from the existing timer, with progress and explicit pause and stop controls. */
 @Composable
 private fun TimerExpanded(t: TimerState, s: IslandSettings) {
@@ -571,30 +615,44 @@ private fun TimerExpanded(t: TimerState, s: IslandSettings) {
             rememberInfiniteTransition(label = "bell").animateFloat(-16f, 16f,
                 infiniteRepeatable(tween(110), RepeatMode.Reverse), label = "a")
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(50.dp).clip(CircleShape).background(Tints.Orange.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
-                Icon(Ios.bell, null, tint = Tints.Orange,
-                    modifier = Modifier.size(28.dp).graphicsLayer { rotationZ = angle?.value ?: 0f })
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val narrow = maxWidth < 260.dp * LocalDensity.current.fontScale
+            val message: @Composable (Modifier) -> Unit = { modifier ->
+                Row(modifier, verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Icon(Ios.bell, null, tint = Tints.Orange,
+                        modifier = Modifier.size(26.dp).graphicsLayer { rotationZ = angle?.value ?: 0f })
+                    Column(Modifier.weight(1f)) {
+                        Text(tr("Таймер", "Timer"), color = ShelfSecondary, fontSize = 14.sp, lineHeight = 17.sp)
+                        Text(tr("Время вышло", "Time's up"), color = ShelfInk, fontSize = 20.sp,
+                            lineHeight = 24.sp, fontWeight = FontWeight.SemiBold.island)
+                    }
+                }
             }
-            Spacer(Modifier.width(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(tr("Таймер", "Timer"), color = Tints.Orange, fontSize = 15.sp)
-                Text(tr("Время вышло", "Time's up"), color = Tints.Orange, fontSize = 24.sp, fontWeight = FontWeight.SemiBold.island)
+            val stop: @Composable (Modifier) -> Unit = { modifier ->
+                PillButton(Ios.stop, tr("Стоп", "Stop"), modifier.heightIn(min = 48.dp),
+                    bg = Tints.Orange, fg = Color.Black) { Controls.cancelTimer() }
             }
-            PillButton(Ios.stop, tr("Стоп", "Stop"), bg = Tints.Orange, fg = Color.Black) { Controls.cancelTimer() }
+            if (narrow) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                message(Modifier.fillMaxWidth())
+                stop(Modifier.fillMaxWidth())
+            } else Row(verticalAlignment = Alignment.CenterVertically) {
+                message(Modifier.weight(1f))
+                stop(Modifier)
+            }
         }
         return
     }
     val left = t.left(now)
-    val color = if (left <= 10_000 && !t.paused) Tints.Red else Tints.Orange
+    val color = if (left <= 10_000 && !t.paused) Tints.Red else ShelfAccent
     val fraction = (left.toDouble() / t.totalMs.coerceAtLeast(1)).toFloat().coerceIn(0f, 1f)
-    val reduced = rememberReducedIslandMotion(s.reduceEffects)
+    val reduced = s.reduceEffects
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(if (t.paused) tr("Таймер на паузе", "Timer paused") else tr("Таймер", "Timer"),
             color = Color.LightGray, fontSize = 14.sp, fontWeight = FontWeight.Medium.island)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val timerText: @Composable (Modifier) -> Unit = { modifier ->
-                FitText(formatDuration(left + 999), color, 38.sp, 16.sp,
+                FitText(formatDuration(left + 999), color, 32.sp, 14.sp,
                     FontWeight.Medium.island, modifier, Digits)
             }
             val buttons: @Composable () -> Unit = {
@@ -609,8 +667,8 @@ private fun TimerExpanded(t: TimerState, s: IslandSettings) {
                         label = tr("Остановить таймер", "Stop timer"), reduced = reduced) { Controls.cancelTimer() }
                 }
             }
-            if (maxWidth < 220.dp) {
-                Column {
+            if (maxWidth < 112.dp + 132.dp * LocalDensity.current.fontScale) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     timerText(Modifier.fillMaxWidth())
                     buttons()
                 }
@@ -639,21 +697,39 @@ private fun TimerExpanded(t: TimerState, s: IslandSettings) {
 private fun StopwatchExpanded(w: StopwatchState) {
     val now = rememberNow(100, active = w.running)
     val elapsed = w.elapsed(now)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        RoundButton(if (w.running) Ios.pause else Ios.play, size = 50.dp,
-            bg = Tints.Orange.copy(alpha = 0.25f), fg = Tints.Orange, iconScale = 0.5f) { Controls.toggleStopwatch() }
-        Spacer(Modifier.width(12.dp))
-        if (w.running) {
-            RoundButton(Ios.close, size = 50.dp, bg = Color.White.copy(alpha = 0.2f), iconScale = 0.44f) { Controls.stopStopwatch() }
-        } else {
-            RoundButton(Ios.refresh, size = 50.dp, bg = Color.White.copy(alpha = 0.2f), iconScale = 0.46f) {
-                Controls.startStopwatch()
-                Controls.toggleStopwatch()
+    val accent = ShelfAccent
+    val separator = remember(Lang.locale) { java.text.DecimalFormatSymbols.getInstance(Lang.locale).decimalSeparator }
+    val text = formatDuration(elapsed) + separator + (elapsed % 1000) / 100
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val counter: @Composable (Modifier) -> Unit = { modifier ->
+            FitText(text, ShelfInk, 30.sp, 13.sp, FontWeight.Medium.island, modifier, Digits)
+        }
+        val buttons: @Composable () -> Unit = {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                RoundButton(if (w.running) Ios.pause else Ios.play, size = 48.dp,
+                    label = if (w.running) tr("Пауза", "Pause") else tr("Продолжить", "Resume"),
+                    bg = accent.copy(alpha = .18f), fg = accent, iconScale = .45f) { Controls.toggleStopwatch() }
+                if (w.running) {
+                    RoundButton(Ios.close, size = 48.dp, bg = ShelfInk.copy(alpha = .10f), iconScale = .42f,
+                        label = tr("Остановить секундомер", "Stop stopwatch")) { Controls.stopStopwatch() }
+                } else {
+                    RoundButton(Ios.refresh, size = 48.dp, bg = ShelfInk.copy(alpha = .10f), iconScale = .46f,
+                        label = tr("Сбросить секундомер", "Reset stopwatch")) {
+                        Controls.startStopwatch()
+                        Controls.toggleStopwatch()
+                    }
+                }
             }
         }
-        Spacer(Modifier.weight(1f))
-        Text(formatDuration(elapsed) + ",%d".format((elapsed % 1000) / 100), color = Tints.Orange, fontSize = 40.sp,
-            style = Digits.copy(fontWeight = FontWeight.Normal.island), maxLines = 1)
+        if (maxWidth < 112.dp + 140.dp * LocalDensity.current.fontScale) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                counter(Modifier.fillMaxWidth())
+                buttons()
+            }
+        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            counter(Modifier.weight(1f))
+            buttons()
+        }
     }
 }
 
@@ -781,10 +857,10 @@ private fun ChronoExpanded(c: ChronoInfo, s: IslandSettings) {
                         Box(Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)).background(Tints.Red))
                     }
                 } else {
-                    val label = tr("Открыть приложение", "Open app")
-                    RoundButton(Icons.Rounded.OpenInNew, modifier = Modifier.semantics { contentDescription = label }) {
-                        openRecording()
-                    }
+                    RoundButton(
+                        Icons.Rounded.OpenInNew,
+                        label = tr("Открыть приложение", "Open app"),
+                    ) { openRecording() }
                 }
             }
         }
@@ -937,58 +1013,15 @@ private fun LiveExpanded(l: LiveInfo) {
     }
 }
 
-/**
- * Раскрытый пустой остров: часы, заряд и кнопки, которые выбрали в «Поведении» (по умолчанию таймер,
- * секундомер и фонарик). Кнопок нет — только часы и заряд, остров компактный.
- */
-private enum class IdlePanel { BRIEF, CONTROLS, VOICE }
-
-@Composable
-private fun IdlePanelTabs(panel: IdlePanel, canControl: Boolean, canSpeak: Boolean, select: (IdlePanel) -> Unit) {
-    val tabs = buildList {
-        add(IdlePanel.BRIEF to tr("Сводка", "Brief"))
-        if (canControl) add(IdlePanel.CONTROLS to tr("Управление", "Controls"))
-        if (canSpeak) add(IdlePanel.VOICE to tr("Голос", "Voice"))
-    }
-    if (tabs.size < 2) return
-    Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for ((item, title) in tabs) {
-            val selected = panel == item
-            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp))
-                .selectable(selected, role = Role.Tab) { select(item) }
-                .background(Color.White.copy(alpha = if (selected) .095f else 0f))
-                .padding(horizontal = 3.dp, vertical = 7.dp), contentAlignment = Alignment.Center) {
-                Text(title, color = if (selected) Color.White else Color.LightGray,
-                    fontWeight = if (selected) FontWeight.SemiBold.island else FontWeight.Normal.island,
-                    textAlign = TextAlign.Center, fontSize = 13.sp)
-            }
-        }
-    }
-}
-
+/** Keep the selector stationary while tall panels scroll below the camera inset. */
 @Composable
 private fun IdleExpanded(s: IslandSettings, battery: BatteryInfo) {
-    val context = LocalContext.current
-    val extras by com.akira.island.data.ExtrasRepo.state.collectAsState()
+    val extras by ExtrasRepo.state.collectAsState()
     val locked by IslandBus.locked.collectAsState()
-    val now = rememberWallNow(1000)
-    val time = DateFormat.getTimeFormat(context).format(Date(now))
-    // «Пятница, 24 октября» или «Friday, October 24» — на языке острова
-    val pattern = when (Lang.code) {
-        "en" -> "EEEE, MMMM d"
-        "pt" -> "EEEE, d 'de' MMMM"
-        else -> "EEEE, d MMMM"
-    }
-    val date = SimpleDateFormat(pattern, Lang.locale).format(Date(now))
-        .replaceFirstChar { it.titlecase(Lang.locale) }
-    val alarm by IslandBus.nextAlarm.collectAsState()
-    val weatherInMenu = !extras.briefEnabled && extras.weatherEnabled && extras.weatherCity.isNotBlank() && !locked
     val keyguard by IslandBus.keyguard.collectAsState()
     val expanded by IslandBus.expanded.collectAsState()
     val preview = LocalIslandPreview.current
-    val actions = if (extras.briefEnabled && locked) emptyList() else s.quickActions
-    val alarmCreator = s.showAlarmCreator && !locked
-    val canControl = !locked && (extras.controls || actions.isNotEmpty() || alarmCreator)
+    val canControl = !locked && (extras.controls || s.quickActions.isNotEmpty() || s.showAlarmCreator)
     val canSpeak = !locked && !keyguard && !preview
     var selected by remember { mutableStateOf(IdlePanel.BRIEF) }
     val panel = when (selected) {
@@ -996,159 +1029,158 @@ private fun IdleExpanded(s: IslandSettings, battery: BatteryInfo) {
         IdlePanel.VOICE -> if (canSpeak) selected else IdlePanel.BRIEF
         IdlePanel.BRIEF -> selected
     }
-    val pages = rememberSaveableStateHolder()
-    val scroll = key(panel) { rememberScrollState() }
-    LaunchedEffect(expanded, locked, keyguard) {
-        if (!preview && (!expanded || locked || keyguard)) selected = IdlePanel.BRIEF
+    LaunchedEffect(expanded, locked, keyguard, canControl) {
+        if ((!preview && (!expanded || locked || keyguard)) || selected != panel) selected = IdlePanel.BRIEF
     }
-    Column(Modifier.verticalScroll(scroll, enabled = scroll.maxValue > 0).testTag("expanded-idle-menu")) {
-        IdlePanelTabs(panel, canControl, canSpeak) {
-            if (panel == IdlePanel.VOICE && it != panel) VoiceSession.cancel()
-            selected = it
-        }
-        if (panel == IdlePanel.VOICE) {
-            val state by VoiceSession.state.collectAsState()
-            val reduced = rememberReducedIslandMotion(s.reduceEffects)
-            val available = remember(context) { VoiceSession.available(context) }
-            val palette = VoicePalette.entries.firstOrNull { it.name == s.voicePalette } ?: VoicePalette.RAINBOW
-            DisposableEffect(Unit) { onDispose { VoiceSession.cancel() } }
-            VoicePanel(state, palette, reduced,
-                onPalette = { SettingsRepo.update { copy(voicePalette = it.name) } },
-                onMic = { VoiceSession.open(context) },
-                onClose = {
-                    VoiceSession.cancel()
-                    selected = IdlePanel.BRIEF
-                },
-                level = { VoiceSession.rms },
-                modifier = Modifier.padding(top = 8.dp),
-                onTimer = state.id?.let { id -> { VoiceSession.confirmTimer(id) } },
-                onStop = state.id?.let { id -> { VoiceSession.stop(id) } },
-                onSettings = {
-                    val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                        android.net.Uri.parse("package:${context.packageName}")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    if (runCatching { context.startActivity(intent) }.isSuccess) Controls.collapse()
-                },
-                onDemo = {
-                    val intent = android.content.Intent(context, VoiceDemoActivity::class.java)
-                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                    if (runCatching { context.startActivity(intent) }.isSuccess) Controls.collapse()
-                },
-                micAvailable = available,
-            )
-            return@Column
-        }
-        if (panel == IdlePanel.BRIEF) {
-            if (extras.briefEnabled) {
-                pages.SaveableStateProvider(IdlePanel.BRIEF.name) {
-                    BriefPanel(s, extras, battery, now, time, date, alarm)
-                }
-            } else Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(clockText(time, 36.sp), color = Color.White, fontSize = 36.sp, style = Digits)
-                    Text(date, color = Dim, fontSize = 14.sp)
-                    // Ближайший будильник в пределах суток — под датой, как на экране блокировки iPhone
-                    alarm?.takeIf { it.triggerAt - now in 1..86_400_000L }?.let { a ->
-                        Row(
-                            Modifier.padding(top = 3.dp).clickable { openAlarm(context, a) },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Icon(Ios.alarm, null, tint = AlarmTint, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text(trf("{0} · через {1}", "{0} · in {1}", wakeTime(context, a.triggerAt), durationWords(a.triggerAt - now)),
-                                color = AlarmTint, fontSize = 13.sp, maxLines = 1)
-                        }
+    val pages = rememberSaveableStateHolder()
+    fun show(next: IdlePanel) {
+        if (panel == IdlePanel.VOICE && next != panel) VoiceSession.cancel()
+        selected = next
+    }
+    Column(Modifier.fillMaxWidth().testTag("expanded-idle-menu")) {
+        IdlePanelTabs(panel, canControl, canSpeak, !LocalReactions.current, ::show)
+        ShelfPage(panel, s.reduceEffects) {
+            when (panel) {
+                IdlePanel.BRIEF -> {
+                    pages.SaveableStateProvider(IdlePanel.BRIEF.name) {
+                        IdleSummary(s, extras, battery, locked)
+                    }
+                    // Keep the original single-page layout's shortcuts close at hand.
+                    if (!extras.briefEnabled && s.quickActions.isNotEmpty()) {
+                        if (locked) ShelfActions(s, alarmCreator = false)
+                        else QuickStrip(s) { show(IdlePanel.CONTROLS) }
+                    }
+                    if (!preview && !locked && !keyguard) {
+                        com.akira.island.pocket.PocketShortcut()
                     }
                 }
-                if (battery.level >= 0) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        BatteryGlyph(battery.level, when {
-                            battery.charging -> Tints.Green
-                            battery.level <= 15 -> Tints.Red
-                            else -> Color.White
-                        }, Modifier.size(26.dp, 13.dp).testTag("expanded-idle-battery-icon"))
-                        Spacer(Modifier.width(4.dp))
-                        Text("${battery.level}%", color = Color.White, fontSize = 16.sp, style = Digits)
-                    }
+                IdlePanel.CONTROLS -> {
+                    if (extras.controls) IdleControls(s)
+                    ShelfActions(s, alarmCreator = s.showAlarmCreator)
+                    if (extras.controls) ShelfLinks()
+                }
+                IdlePanel.VOICE -> ShelfVoice(s) { show(IdlePanel.BRIEF) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IdleSummary(s: IslandSettings, extras: ExtraSettings, battery: BatteryInfo, locked: Boolean) {
+    val context = LocalContext.current
+    val alarm by IslandBus.nextAlarm.collectAsState()
+    val now = rememberWallNow(1_000)
+    val instant = remember(now / 60_000) { Date(now) }
+    val time = remember(instant, context) { DateFormat.getTimeFormat(context).format(instant) }
+    val date = remember(instant, Lang.code) {
+        val pattern = when (Lang.code) {
+            "en" -> "EEEE, MMMM d"
+            "pt" -> "EEEE, d 'de' MMMM"
+            else -> "EEEE, d MMMM"
+        }
+        SimpleDateFormat(pattern, Lang.locale).format(instant).replaceFirstChar { it.titlecase(Lang.locale) }
+    }
+    if (extras.briefEnabled) {
+        BriefPanel(s, extras, battery, now, time, date, alarm)
+    } else {
+        BriefSummary(extras, battery, now, time, date, alarm, locked)
+        if (extras.steps && !locked) {
+            val steps by StepRepo.count.collectAsState()
+            Text(tr("Шаги сегодня", "Steps today") + ": " + (steps?.toString() ?: "…"),
+                color = ShelfSecondary, fontSize = 14.sp, lineHeight = 18.sp)
+        }
+        if (extras.weatherEnabled && extras.weatherCity.isNotBlank() && !locked) PanelWeather(s, extras, now)
+    }
+    if (battery.charging) {
+        val measurements = listOfNotNull(
+            battery.powerWatts?.let { trf("{0} Вт на батарее", "{0} W at battery", String.format(java.util.Locale.ROOT, "%.1f", it)) },
+            battery.currentMa?.let { trf("{0} мА", "{0} mA", it.toInt()) },
+            battery.remainingMs?.takeIf { it > 0 && (!battery.remainingApproximate || s.adaptiveChargeEta) }?.let {
+                if (battery.remainingApproximate) trf("Примерно до полного заряда: {0}", "Approximately until full: {0}", formatDuration(it))
+                else trf("До полного заряда: {0}", "Until full: {0}", formatDuration(it))
+            },
+        )
+        if (measurements.isNotEmpty()) Text(measurements.joinToString(" · "), color = ShelfSecondary, fontSize = 12.sp, lineHeight = 16.sp,
+            modifier = Modifier.padding(top = 8.dp))
+    }
+}
+
+@Composable
+private fun ShelfVoice(s: IslandSettings, close: () -> Unit) {
+    val context = LocalContext.current
+    val state by VoiceSession.state.collectAsState()
+    val reduced = s.reduceEffects
+    val available = remember(context) { VoiceSession.available(context) }
+    val palette = VoicePalette.entries.firstOrNull { it.name == s.voicePalette } ?: VoicePalette.RAINBOW
+    DisposableEffect(Unit) { onDispose { VoiceSession.cancel() } }
+    VoicePanel(state, palette, reduced,
+        onPalette = { SettingsRepo.update { copy(voicePalette = it.name) } },
+        onMic = { VoiceSession.open(context) },
+        onClose = {
+            VoiceSession.cancel()
+            close()
+        },
+        level = { VoiceSession.rms },
+        modifier = Modifier.padding(top = 2.dp),
+        onTimer = state.id?.let { id -> { VoiceSession.confirmTimer(id) } },
+        onStop = state.id?.let { id -> { VoiceSession.stop(id) } },
+        onSettings = {
+            val intent = android.content.Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                android.net.Uri.parse("package:${context.packageName}")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(intent) }.isSuccess) Controls.collapse()
+        },
+        onDemo = {
+            val intent = android.content.Intent(context, VoiceDemoActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(intent) }.isSuccess) Controls.collapse()
+        },
+        micAvailable = available,
+    )
+}
+
+/** A single overflow row for users who opted out of the Brief pager. */
+@Composable
+private fun QuickStrip(s: IslandSettings, timer: () -> Unit) {
+    val context = LocalContext.current
+    val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp).horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        s.quickActions.forEach { action ->
+            if (action == QuickAction.TIMER) {
+                PillButton(Ios.timer, action.short, Modifier.heightIn(min = 48.dp).widthIn(max = 154.dp * scale),
+                    bg = ShelfAccent.copy(alpha = .14f), fg = ShelfAccent, compact = true, onClick = timer)
+            } else QuickButton(action, context, Modifier.widthIn(max = 196.dp * scale))
+        }
+    }
+}
+
+@Composable
+private fun ShelfActions(s: IslandSettings, alarmCreator: Boolean) {
+    val context = LocalContext.current
+    if (s.quickActions.isEmpty() && !alarmCreator) return
+    val actions = s.quickActions.filter { it != QuickAction.TIMER }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 5.dp)) {
+        val columns = if (maxWidth < 252.dp * LocalDensity.current.fontScale) 1 else 2
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            if (QuickAction.TIMER in s.quickActions) IdleTimerPicker(s, compact = true)
+            actions.chunked(columns).forEach { group ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    group.forEach { QuickButton(it, context, Modifier.weight(1f)) }
                 }
             }
-            if (!extras.briefEnabled) PinnedShortcutRow()
-            if (battery.charging) {
-                val measurements = listOfNotNull(
-                    battery.powerWatts?.let { trf("{0} Вт на батарее", "{0} W at battery", String.format(java.util.Locale.ROOT, "%.1f", it)) },
-                    battery.currentMa?.let { trf("{0} мА", "{0} mA", it.toInt()) },
-                    battery.remainingMs?.takeIf { it > 0 && (!battery.remainingApproximate || s.adaptiveChargeEta) }?.let {
-                        if (battery.remainingApproximate) trf("Примерно до полного заряда: {0}", "Approximately until full: {0}", formatDuration(it))
-                        else trf("До полного заряда: {0}", "Until full: {0}", formatDuration(it))
-                    },
-                )
-                if (measurements.isNotEmpty()) Text(measurements.joinToString(" · "), color = Dim, fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 8.dp))
-            }
-            if (weatherInMenu) PanelWeather(s, extras, now)
-            IdleStandaloneInfo()
-            if (!locked) return@Column
-        }
-        if (panel == IdlePanel.CONTROLS && extras.controls) IdleControls(s)
-        if (actions.isEmpty() && !alarmCreator) return@Column
-        Spacer(Modifier.height(if (weatherInMenu) 8.dp else 16.dp))
-        val spacing = if (weatherInMenu) 6.dp else 10.dp
-        Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
-            if (alarmCreator) PillButton(Ios.alarm, tr("Новый будильник", "New alarm"),
-                bg = Tints.Orange.copy(alpha = 0.2f), fg = Tints.Orange, modifier = Modifier.fillMaxWidth(), compact = weatherInMenu) {
+            if (alarmCreator) ShelfAction(Ios.alarm, tr("Новый будильник", "New alarm"), Modifier.fillMaxWidth()) {
                 val intent = android.content.Intent(context, com.akira.island.ui.SystemAlarmActivity::class.java)
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (runCatching { context.startActivity(intent) }.isSuccess) Controls.collapse()
-                else android.widget.Toast.makeText(context, tr("Не удалось открыть редактор будильника", "Could not open the alarm editor"), android.widget.Toast.LENGTH_SHORT).show()
-            }
-            // Таймер от 1 до 99 минут
-            if (QuickAction.TIMER in actions) IdleTimerPicker(s, compact = weatherInMenu)
-            // Остальные кнопки — по две в ряд, в порядке из настроек
-            actions.filter { it != QuickAction.TIMER }.chunked(2).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
-                    row.forEach { QuickButton(it, context, Modifier.weight(1f), compact = weatherInMenu) }
-                }
+                else android.widget.Toast.makeText(context, tr("Не удалось открыть редактор будильника",
+                    "Could not open the alarm editor"), android.widget.Toast.LENGTH_SHORT).show()
             }
         }
     }
 }
 
-/** Narrow cards put the start button below the stepper instead of squeezing its text away. */
 @Composable
-internal fun IdleTimerPicker(s: IslandSettings, compact: Boolean = false) {
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val stacked = maxWidth < (if (compact) 246.dp else 280.dp) * LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val buttonSize = if (compact) 34.dp else 38.dp
-        val stepper: @Composable (Modifier) -> Unit = { modifier ->
-            Row(modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(if (compact) 4.dp else 6.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                RoundButton(Ios.remove, size = buttonSize, iconScale = 0.44f) {
-                    SettingsRepo.update { copy(timerMinutes = (timerMinutes - 1).coerceAtLeast(1)) }
-                }
-                Text(trf("{0} мин", "{0} min", s.timerMinutes), color = Color.White, fontSize = 16.sp, style = Digits,
-                    maxLines = 1, softWrap = false, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
-                RoundButton(Ios.add, size = buttonSize, iconScale = 0.44f) {
-                    SettingsRepo.update { copy(timerMinutes = (timerMinutes + 1).coerceAtMost(99)) }
-                }
-            }
-        }
-        val start: @Composable (Modifier) -> Unit = { modifier ->
-            PillButton(Ios.play, tr("Таймер", "Timer"), modifier = modifier, bg = Tints.Orange, fg = Color.Black, compact = compact) {
-                Controls.startTimer(s.timerMinutes)
-                Controls.expand("timer")
-            }
-        }
-        if (stacked) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            stepper(Modifier.fillMaxWidth())
-            start(Modifier.fillMaxWidth())
-        } else Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            stepper(Modifier.weight(1.4f))
-            start(Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun QuickButton(a: QuickAction, context: Context, modifier: Modifier, compact: Boolean) {
+private fun QuickButton(a: QuickAction, context: Context, modifier: Modifier) {
     val ringer by IslandBus.ringer.collectAsState()
     val dnd by IslandBus.dnd.collectAsState()
     val icon = when (a) {
@@ -1163,7 +1195,7 @@ private fun QuickButton(a: QuickAction, context: Context, modifier: Modifier, co
             AudioManager.RINGER_MODE_VIBRATE -> Ios.vibrate
             else -> Ios.bell
         }
-        QuickAction.DND -> Ios.moon
+        QuickAction.DND -> if (dnd) Icons.Rounded.DoNotDisturbOn else Ios.moon
     }
     // У «Режима звука» подпись — сам режим; «Не беспокоить» горит, пока включено
     val label = when (a) {
@@ -1175,7 +1207,13 @@ private fun QuickButton(a: QuickAction, context: Context, modifier: Modifier, co
         else -> a.short
     }
     val on = a == QuickAction.DND && dnd
-    PillButton(icon, label, modifier, bg = if (on) Tints.Purple else Color.White.copy(alpha = 0.14f), compact = compact) {
+    val state = when (a) {
+        QuickAction.DND -> if (on) tr("Включено", "On") else tr("Выключено", "Off")
+        QuickAction.RINGER -> a.title
+        else -> null
+    }
+    ShelfAction(icon, label, modifier.then(if (state != null) Modifier.semantics { stateDescription = state } else Modifier),
+        active = on) {
         when (a) {
             QuickAction.STOPWATCH -> {
                 Controls.startStopwatch()

@@ -1,12 +1,5 @@
-### New features
-- On first launch, grant permissions, choose an island material and select your activities. Ukrainian is now available throughout setup and the app.
-- Choose a frosted finish and adjust the capsule size and position in 0.1 dp steps. On supported devices, the app uses your Android system palette.
-- Try the Waves player style and vinyl artwork. Drag across the player to move the artwork glow. Save a Spotify track when the player exposes a save action to Android.
-- The experimental equalizer uses track beat data without audio access. When beat data is unavailable, the familiar animation plays.
-- See the weather alongside the timer, stopwatch and flashlight in the expanded island. Wi-Fi, headphones and USB each have a single switch for connection and disconnection events.
-
-### Bug fixes
-- Connecting power shows a compact animation. Opening the island menu no longer replays it.
-- Smoother island collapse and grouped notification expansion. Fixed opening the source app from a notification.
-- Improved recording detection for Google Recorder. Recording video in the camera no longer opens a voice recorder card.
-- Playback commands target the active player, and artwork updates more reliably during rapid track changes. The island does less background work while the screen is off.
+### Dynamic Island 1.8
+- Try Voice preview before granting permissions. Explore five waveform colors, then open Voice on the live island to dictate a note or propose a timer. Confirm before starting a timer.
+- Open Pocket from Home to pin text and links, or share text from another app and choose Save to Pocket. Pocket keeps up to twelve items on this phone.
+- Open the idle island for Brief, Controls and Voice. Drag a slider to see its value. Swipe between active events when activity switching is enabled.
+- Choose glass or solid material. Customize Sakuga accents, reduced effects and Android system colors. Availability of blur and on-device speech varies by phone.
